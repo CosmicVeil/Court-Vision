@@ -996,6 +996,27 @@
   object-fit: contain;
 }
 
+/* The logo opens the team's page (roster and season). */
+.scoreboard-team-link {
+  display: flex;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  transition: transform var(--duration-base) var(--ease-brand);
+}
+
+.scoreboard-team-link:focus-visible { outline: 2px solid var(--color-ember-orange); outline-offset: 4px; }
+.scoreboard-team-link:active { transform: scale(0.96); }
+
+@media (hover: hover) and (pointer: fine) {
+  .scoreboard-team-link:hover { transform: scale(1.08); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scoreboard-team-link { transition: none; }
+  .scoreboard-team-link:hover,
+  .scoreboard-team-link:active { transform: none; }
+}
+
 .scoreboard-name {
   display: flex;
   flex-direction: column;
@@ -1056,6 +1077,12 @@
   gap: calc(var(--space) * 4);
   max-width: 48rem;
   margin: calc(var(--space) * 8) auto 0;
+}
+
+/* The strip has a fourth leader (Fantasy Points, or Season FPTS before tip-off): keep the leaders on one row. */
+.lg-detail-page .detail-leaders:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 60rem;
 }
 
 .lg-detail-page .detail-leaders dd {
@@ -1324,6 +1351,22 @@ html[data-motion] .detail-momentum:not([data-revealed]) .period-bar { transform:
   font-size: var(--text-xs);
 }
 
+/* Under the team tabs: opens the selected team's page (roster and season results). */
+.lg-detail-page .bs-team-link {
+  display: inline-block;
+  margin-bottom: calc(var(--space) * 4);
+  color: var(--color-ember-orange);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+.lg-detail-page .bs-team-link:hover,
+.lg-detail-page .bs-team-link:focus-visible { color: var(--color-pure-white); }
+
 /* The player column stays pinned while the stats scroll sideways on narrow screens. */
 .lg-detail-page .player-table th:first-child,
 .lg-detail-page .player-name-cell {
@@ -1436,7 +1479,8 @@ html[data-motion] .detail-momentum:not([data-revealed]) .period-bar { transform:
   .scoreboard-tricode { font-size: var(--text-base); }
   .scoreboard-score { font-size: 2.5rem; }
 
-  .lg-detail-page .detail-leaders { grid-template-columns: minmax(0, 1fr); }
+  .lg-detail-page .detail-leaders,
+  .lg-detail-page .detail-leaders:has(> :nth-child(4)) { grid-template-columns: minmax(0, 1fr); }
   .detail-section { padding: calc(var(--space) * 4); }
   .period-bar { width: 10px; }
   .period-bar-pair { height: 90px; gap: 3px; }

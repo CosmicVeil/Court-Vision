@@ -3,7 +3,10 @@ import traceback
 from flask import Blueprint, jsonify, request
 
 from app import state
-from app.api.helpers import SO_FAR_KEYS, sanitize_string, so_far_stats, validate_pagination
+from app.api.helpers import (
+    SO_FAR_KEYS, request_weights, rescore_prediction, rescore_prediction_row, sanitize_string, so_far_stats,
+    validate_pagination,
+)
 from app.auth import optional_auth, require_auth
 from app.services.recommendations import get_top_performers
 from app.utils.player_ids import player_id_for
@@ -26,13 +29,32 @@ def _so_far_lookup():
     )
 
 
-def _with_so_far(row, lookup):
+def _with_so_far(row, lookup, weights=None):
     by_id, by_name = lookup
     player = by_id.get(row.get('id') or row.get('PLAYER_ID'))
     if player is None:
         player = by_name.get(normalize_player_name(row.get('name') or row.get('PLAYER_NAME')))
-    stats = so_far_stats(player) if player else {}
+    stats = so_far_stats(player, weights) if player else {}
     return {**row, **{f'so_far_{key}': stats.get(key) for key in SO_FAR_KEYS}}
+
+
+def _with_current_team(row, teams):
+    player_id = row.get('id') or row.get('PLAYER_ID')
+    team = teams.get(player_id)
+    if team is None:
+        name = row.get('name') or row.get('PLAYER_NAME')
+        if name:
+            player = state.nba_name_index.get(normalize_player_name(name), {})
+            team = teams.get(player.get('PLAYER_ID') or player_id_for(name))
+    if team is None:
+        return row
+
+    key = 'TEAM' if 'PLAYER_NAME' in row else 'team'
+    updated = dict(row, **{key: team})
+    other_key = 'team' if key == 'TEAM' else 'TEAM'
+    if other_key in updated:
+        updated[other_key] = team
+    return updated
 
 
 @bp.route('/ai-predictions', methods=['GET'])
@@ -47,9 +69,13 @@ def get_ai_predictions():
             state.ai.initialize_nba_ai()
             predictions = state.ai.get_ai_predictions_bundle(10)
 
-        lookup = _so_far_lookup()
-        predictions = {key: [_with_so_far(row, lookup) for row in rows]
-                       for key, rows in predictions.items()}
+        lookup, weights = _so_far_lookup(), request_weights()
+        teams = state.current_player_teams()
+        predictions = {
+            key: [_with_so_far(_with_current_team(rescore_prediction_row(row, weights), teams), lookup, weights)
+                  for row in rows]
+            for key, rows in predictions.items()
+        }
         return jsonify({
             'predictions': predictions,
             'ai_available': True
@@ -85,6 +111,8 @@ def _prediction_rows_from_model():
             result[f'predicted_{key}'] = round(float(row.get(f'PREDICTED_{key.upper()}', 0)), 1)
         result['mpg_last'] = round(float(row.get('MIN_LAST', 0)), 1)
         result['predicted_mpg'] = round(float(row.get('PREDICTED_MPG', 0)), 1)
+        result['fantasy_last'] = round(float(row.get('FANTASY_LAST', 0)), 1)
+        result['predicted_fantasy'] = round(float(row.get('PREDICTED_FANTASY', 0)), 1)
         for key, column in (
             ('fg_pct', 'FG_PCT'),
             ('fg3_pct', 'FG3_PCT'),
@@ -118,7 +146,10 @@ def get_all_predictions_paginated():
         sort_by = request.args.get('sort_by', 'name')
         sort_order = request.args.get('sort_order', 'asc')
 
-        filtered = results
+        # Use the current team and scoring before filtering or sorting the cached predictions.
+        weights = request_weights()
+        current_teams = state.current_player_teams()
+        filtered = [_with_current_team(rescore_prediction_row(row, weights), current_teams) for row in results]
         if search:
             filtered = [p for p in filtered if search in p['name'].lower()]
         if team:
@@ -133,11 +164,12 @@ def get_all_predictions_paginated():
             'predicted_ppg', 'predicted_apg', 'predicted_rpg',
             'predicted_spg', 'predicted_bpg', 'predicted_tov', 'predicted_mpg',
             'predicted_fg_pct', 'predicted_fg3_pct', 'predicted_ft_pct',
+            'predicted_fantasy',
         }
         if sort_by in text_sort_keys:
             filtered.sort(key=lambda p: p[sort_by].lower(), reverse=reverse)
         elif sort_by in numeric_sort_keys:
-            filtered.sort(key=lambda p: p[sort_by], reverse=reverse)
+            filtered.sort(key=lambda p: p.get(sort_by) or 0, reverse=reverse)
         else:
             filtered.sort(key=lambda p: p['name'].lower(), reverse=reverse)
 
@@ -156,7 +188,7 @@ def get_all_predictions_paginated():
         end_idx = start_idx + limit
         page_results = filtered[start_idx:end_idx]
         lookup = _so_far_lookup()
-        page_results = [_with_so_far(row, lookup) for row in page_results]
+        page_results = [_with_so_far(row, lookup, weights) for row in page_results]
 
         return jsonify({
             'predictions': page_results,
@@ -171,6 +203,12 @@ def get_all_predictions_paginated():
     except Exception as e:
         print(f"Error in get_predictions endpoint: {e}")
         return jsonify({'error': str(e)}), 500
+
+
+@bp.route('/predictions/accuracy', methods=['GET'])
+def get_prediction_accuracy():
+    """How this season's predictions compare with the games played so far (public)."""
+    return jsonify({'accuracy': state.prediction_accuracy})
 
 
 @bp.route('/player-prediction/<string:player_name>', methods=['GET'])
@@ -190,6 +228,9 @@ def get_player_prediction_api(player_name):
                 return jsonify({'error': 'Player not found in cache'}), 404
         else:
             prediction = state.ai.get_player_prediction(player_name_clean)
+        prediction = rescore_prediction(prediction, request_weights())
+        if prediction:
+            prediction = _with_current_team(prediction, state.current_player_teams())
         return jsonify({
             'prediction': prediction,
             'ai_available': True
@@ -209,8 +250,8 @@ def recommendations(stat):
         return jsonify(AI_UNAVAILABLE), 503
 
     stat_clean = sanitize_string(stat, 10).upper()
-    if stat_clean not in ('PPG', 'APG', 'RPG', 'PRA'):
-        return jsonify({'error': 'Invalid stat. Use PPG, APG, RPG, or PRA.'}), 400
+    if stat_clean not in ('PPG', 'APG', 'RPG', 'PRA', 'FANTASY'):
+        return jsonify({'error': 'Invalid stat. Use PPG, APG, RPG, PRA, or FANTASY.'}), 400
 
     try:
         cache = state.predictions_cache
@@ -230,8 +271,11 @@ def recommendations(stat):
             data = cached_data
         else:
             data = get_top_performers(stat_clean)
+        # Recommendations stay FanDuel: the cache holds only each stat's top 20, ranked by FanDuel
+        # improvement, so rescoring the rows would show numbers that disagree with their order.
         lookup = _so_far_lookup()
-        data = [_with_so_far(row, lookup) for row in data]
+        teams = state.current_player_teams()
+        data = [_with_so_far(_with_current_team(row, teams), lookup) for row in data]
         return jsonify(data), 200
     except Exception as e:
         print(f"Error in recommendations: {e}")

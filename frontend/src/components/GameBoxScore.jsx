@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import PillNav from './PillNav';
+import { getScoring } from '../utils/auth';
+import { fptsTitle } from '../utils/fantasy';
 import { getColumnLeaders, nextSort, sortPlayers } from '../utils/gameDetail';
 import { formatGameTime, formatPeriod, STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED } from '../utils/liveGames';
+import { getTeamPath } from '../utils/team';
 
 export function GameMatchup({ game, scoreChanges }) {
   const status = Number(game.status);
@@ -102,9 +106,11 @@ function PlayerRow({ player, onClick, isFuture, leaders = {}, index = 0 }) {
           <td className="season-stat">{player.season_ppg ?? '–'}</td>
           <td className="season-stat">{player.season_rpg ?? '–'}</td>
           <td className="season-stat">{player.season_apg ?? '–'}</td>
+          <td className="season-stat">{player.season_fpts ?? '–'}</td>
         </>
       ) : (
         <>
+          <td className={lead('fpts')}>{player.fpts ?? '–'}</td>
           <td>{player.fgm}/{player.fga}</td><td>{player.fg3m}/{player.fg3a}</td><td>{player.ftm}/{player.fta}</td>
           <td className={player.plusMinus > 0 ? 'plus' : player.plusMinus < 0 ? 'minus' : ''}>
             {player.plusMinus > 0 ? `+${player.plusMinus}` : player.plusMinus}
@@ -116,8 +122,8 @@ function PlayerRow({ player, onClick, isFuture, leaders = {}, index = 0 }) {
 }
 
 const STAT_COLUMNS = [['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK']];
-const GAME_COLUMNS = [['fg', 'FG'], ['fg3', '3P'], ['ft', 'FT'], ['plusMinus', '+/-']];
-const SEASON_COLUMNS = [['season_ppg', 'S·PPG'], ['season_rpg', 'S·RPG'], ['season_apg', 'S·APG']];
+const GAME_COLUMNS = [['fpts', 'FPTS'], ['fg', 'FG'], ['fg3', '3P'], ['ft', 'FT'], ['plusMinus', '+/-']];
+const SEASON_COLUMNS = [['season_ppg', 'S·PPG'], ['season_rpg', 'S·RPG'], ['season_apg', 'S·APG'], ['season_fpts', 'S·FPTS']];
 
 export function BoxScore({ game, onPlayerClick }) {
   const [tab, setTab] = useState('home');
@@ -139,6 +145,7 @@ export function BoxScore({ game, onPlayerClick }) {
     const active = sort?.key === key;
     return (
       <th key={key} className={key.startsWith('season_') ? 'season-header' : undefined}
+        title={key.endsWith('fpts') ? fptsTitle(getScoring()) : undefined}
         aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : undefined}>
         <button type="button" className="sort-btn" data-active={active ? '' : undefined}
           onClick={() => setSort(current => nextSort(current, key))}>
@@ -158,6 +165,9 @@ export function BoxScore({ game, onPlayerClick }) {
           label: <>{game[side].logo && <img src={game[side].logo} alt="" className="tab-logo" />}{game[side].city} {game[side].name}</>,
         }))} />
       {isFuture && <div className="future-note">Season averages shown &nbsp;·&nbsp; Game stats update at tip-off</div>}
+      <Link to={getTeamPath(game[tab].tricode)} className="bs-team-link">
+        {game[tab].city} {game[tab].name} roster &amp; season <span aria-hidden="true">→</span>
+      </Link>
       <div className="player-table-wrap" id="bs-panel" role="tabpanel" aria-labelledby={`bs-tab-${tab}`}>
         <table className="player-table">
           <thead>

@@ -1,9 +1,12 @@
 from flask import Blueprint, jsonify, request
 
 from app import db, state
-from app.api.helpers import SORT_KEY_MAP, get_player_stats_summary, sanitize_string, so_far_stats, validate_pagination
+from app.api.helpers import (
+    SORT_KEY_MAP, get_player_stats_summary, request_weights, rescore_prediction, sanitize_string, season_fantasy,
+    so_far_stats, validate_pagination,
+)
 from app.auth import optional_auth
-from app.services import game_archive
+from app.services import game_archive, injuries
 from app.utils.player_ids import player_id_for
 from app.utils.player_names import normalize_player_name
 
@@ -28,18 +31,16 @@ def get_all_players():
     sort_order = request.args.get('sort_order', 'asc')
     year_param = request.args.get('year', '')
 
-    filtered_players = list(state.nba_data)
-    if not year_param and state.current_season_data:
-        filtered_players = list(state.current_season_data)
-    if year_param:
-        try:
-            year_val = int(year_param)
-            if year_val == state.current_season_year and state.current_season_data:
-                filtered_players = list(state.current_season_data)
-            elif state.multi_season_data and year_val in state.multi_season_data:
-                filtered_players = list(state.multi_season_data[year_val])
-        except ValueError:
-            pass
+    year = request.args.get('year', type=int)
+    if not year_param or year == state.current_season_year:
+        current_teams = state.current_player_teams()
+        filtered_players = [
+            dict(player, TEAM=current_teams[player['PLAYER_ID']])
+            if player.get('PLAYER_ID') in current_teams else player
+            for player in state.current_season_data or state.nba_data
+        ]
+    else:
+        filtered_players = list((state.multi_season_data or {}).get(year, state.nba_data))
 
     if search:
         filtered_players = [p for p in filtered_players if search in p['PLAYER_NAME'].lower()]
@@ -50,10 +51,14 @@ def get_all_players():
     if position:
         filtered_players = [p for p in filtered_players if p['POSITION'] == position]
 
+    weights = request_weights()
     raw_key, cast = SORT_KEY_MAP.get(sort_by, ('PLAYER_NAME', str))
     reverse = (sort_order == 'desc')
     try:
-        if cast is str:
+        if sort_by == 'fantasy':
+            # League-wide ranking by actual FPTS under the caller's scoring, from unrounded averages.
+            filtered_players.sort(key=lambda p: season_fantasy(p, weights, digits=None), reverse=reverse)
+        elif cast is str:
             filtered_players.sort(key=lambda p: (p.get(raw_key) or '').lower(), reverse=reverse)
         else:
             filtered_players.sort(key=lambda p: cast(p.get(raw_key) or 0), reverse=reverse)
@@ -64,7 +69,7 @@ def get_all_players():
     end_idx = start_idx + limit
     page_players = filtered_players[start_idx:end_idx]
 
-    players_summary = [get_player_stats_summary(player) for player in page_players]
+    players_summary = [get_player_stats_summary(player, weights) for player in page_players]
 
     return jsonify({
         'players': players_summary,
@@ -112,6 +117,7 @@ def get_player_by_id(player_id):
 
     current_season = {p['PLAYER_ID']: p for p in state.current_season_data}
     return jsonify(_player_result(player.get('PLAYER_NAME'), player, archive_only, current_season,
+                                  state.current_player_teams(),
                                   include_predictions=request.user_id is not None))
 
 
@@ -123,7 +129,8 @@ def get_player_games(player_id):
     conn = None
     try:
         conn = db.get_db()
-        return jsonify(game_archive.player_game_log(conn, player_id, limit, season=season))
+        return jsonify(game_archive.player_game_log(conn, player_id, limit, season=season,
+                                                    weights=request_weights()))
     except Exception as e:
         print(f"Error loading game log for {player_id}: {e}")
         return jsonify({'error': 'Game log unavailable', 'games': []}), 503
@@ -150,7 +157,7 @@ def _season_line(season_player):
     }
 
 
-def _player_result(name, curr_player, archive_only, current_season, include_predictions=True):
+def _player_result(name, curr_player, archive_only, current_season, current_teams, include_predictions=True):
     """Player popup payload. Per-player predictions (ml_stats) need an account, so
     signed-out callers get ml_stats=None and predictions_locked=True."""
     name_key = normalize_player_name(name)
@@ -177,9 +184,11 @@ def _player_result(name, curr_player, archive_only, current_season, include_pred
             else:
                 pred = state.ai.get_player_prediction(name)
             if pred:
+                weights = request_weights()
+                pred = rescore_prediction(pred, weights)
                 ml_stats = {
                     # This season so far, to compare the predictions against (None before any games).
-                    'so_far_stats': so_far_stats(archive_player) if archive_player else None,
+                    'so_far_stats': so_far_stats(archive_player, weights) if archive_player else None,
                     'predicted_stats': pred.get('predicted_stats'),
                     'improvements': pred.get('improvements')
                 }
@@ -188,10 +197,11 @@ def _player_result(name, curr_player, archive_only, current_season, include_pred
 
     stats_player = archive_player or curr_player
     current = _season_line(stats_player)
+    player_id = curr_player.get('PLAYER_ID') or player_id_for(name)
     return {
-        'id': curr_player.get('PLAYER_ID') or player_id_for(name),
+        'id': player_id,
         'name': name,
-        'team': curr_player.get('TEAM', 'UNK'),
+        'team': current_teams.get(player_id, curr_player.get('TEAM', 'UNK')),
         'position': curr_player.get('POSITION', 'UNK'),
         'age': age,
         'current_stats': {
@@ -210,6 +220,8 @@ def _player_result(name, curr_player, archive_only, current_season, include_pred
         },
         'ml_stats': ml_stats,
         'predictions_locked': not include_predictions,
+        # Current status from the injury report (Out, Day-To-Day, ...), None when healthy.
+        'injury': injuries.injury_for(player_id),
         'history': history
     }
 
@@ -260,6 +272,7 @@ def search_players_all():
     matching_names = (sorted(matching_names) + sorted(older_names.values()))[:15]
 
     current_season = {p['PLAYER_ID']: p for p in state.current_season_data}
+    current_teams = state.current_player_teams()
     archive_by_name = {normalize_player_name(p.get('PLAYER_NAME')): p for p in state.current_season_data}
     results = []
     for name in matching_names:
@@ -279,10 +292,15 @@ def search_players_all():
         if not curr_player:
             continue
 
-        results.append(_player_result(name, curr_player, archive_only, current_season,
+        results.append(_player_result(name, curr_player, archive_only, current_season, current_teams,
                                       include_predictions=request.user_id is not None))
 
     return jsonify({'players': results})
+
+
+@bp.route('/players/teams', methods=['GET'])
+def get_player_teams():
+    return jsonify({'teams_by_player_id': state.current_player_teams()})
 
 
 @bp.route('/teams', methods=['GET'])
@@ -290,7 +308,7 @@ def get_teams():
     if not state.nba_data:
         return jsonify({'error': 'NBA data not loaded'}), 500
 
-    teams = list(set(player['TEAM'] for player in state.nba_data))
+    teams = list(set(state.current_player_teams().values()))
     teams.sort()
     return jsonify({'teams': teams})
 

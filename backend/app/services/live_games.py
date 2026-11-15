@@ -19,11 +19,13 @@ import os
 import requests
 import threading
 import time
-from datetime import datetime, timezone, timedelta
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone, timedelta
 from typing import Dict, List, Optional, Any
 from zoneinfo import ZoneInfo
 
 from app import config
+from app.utils.fantasy import PER_GAME_KEYS, fantasy_points
 from app.utils.player_ids import player_id_for
 
 # ---------------------------------------------------------------------------
@@ -55,7 +57,7 @@ _UPCOMING_COLUMNS = [
 
 # ESPN sometimes uses shortened abbreviations — map them to standard tricodes
 ESPN_TO_TRICODE = {
-    "GS": "GSW", "SA": "SAS", "NO": "NOP", "NY": "NYK", "WSH": "WAS",
+    "GS": "GSW", "SA": "SAS", "NO": "NOP", "NY": "NYK", "WSH": "WAS", "UTAH": "UTA",
 }
 
 TEAM_IDS = {
@@ -72,6 +74,20 @@ TEAM_IDS = {
 TEAM_LOGOS = {
     t: f"https://cdn.nba.com/logos/nba/{tid}/global/L/logo.svg"
     for t, tid in TEAM_IDS.items()
+}
+
+# (city, name) as ESPN's scoreboard gives them, for games rebuilt from the archive.
+TEAM_NAMES = {
+    "ATL": ("Atlanta", "Hawks"), "BOS": ("Boston", "Celtics"), "BKN": ("Brooklyn", "Nets"),
+    "CHA": ("Charlotte", "Hornets"), "CHI": ("Chicago", "Bulls"), "CLE": ("Cleveland", "Cavaliers"),
+    "DAL": ("Dallas", "Mavericks"), "DEN": ("Denver", "Nuggets"), "DET": ("Detroit", "Pistons"),
+    "GSW": ("Golden State", "Warriors"), "HOU": ("Houston", "Rockets"), "IND": ("Indiana", "Pacers"),
+    "LAC": ("LA", "Clippers"), "LAL": ("Los Angeles", "Lakers"), "MEM": ("Memphis", "Grizzlies"),
+    "MIA": ("Miami", "Heat"), "MIL": ("Milwaukee", "Bucks"), "MIN": ("Minnesota", "Timberwolves"),
+    "NOP": ("New Orleans", "Pelicans"), "NYK": ("New York", "Knicks"), "OKC": ("Oklahoma City", "Thunder"),
+    "ORL": ("Orlando", "Magic"), "PHI": ("Philadelphia", "76ers"), "PHX": ("Phoenix", "Suns"),
+    "POR": ("Portland", "Trail Blazers"), "SAC": ("Sacramento", "Kings"), "SAS": ("San Antonio", "Spurs"),
+    "TOR": ("Toronto", "Raptors"), "UTA": ("Utah", "Jazz"), "WAS": ("Washington", "Wizards"),
 }
 
 # ESPN tags each play's team with its own numeric team id (not the NBA.com id above).
@@ -91,10 +107,22 @@ ESPN_TEAM_ID_TO_TRICODE = {
 _cache: Dict[str, Dict] = {}
 CACHE_TTL = 30  # seconds
 LIVE_BOX_TTL = 60
+REQUEST_TIMEOUT = 10
+# Box scores are fetched several at a time, so one slow game must give up early
+# rather than hold the whole slate for the default timeout.
+BOXSCORE_TIMEOUT = 4
+BOXSCORE_WORKERS = 8
 _ET = ZoneInfo("America/New_York")
 _WEEK_BOX_CACHE: Dict[str, Dict] = {}
 _WEEK_DAY_CACHE: Dict[str, Dict] = {}
 _team_lock = threading.Lock()
+# The last slate get_todays_games() built, served again if ESPN's scoreboard fails.
+_last_today: Dict[str, Any] = {"date": None, "games": []}
+# A late tip-off runs past midnight Eastern, when "today" becomes a new date. Until this
+# hour, yesterday's scoreboard is still checked for games that have not finished.
+LATE_GAMES_UNTIL_HOUR = 6
+# Yesterday's games seen in progress after midnight; kept so one that ends stays on the slate.
+_late_game_ids: set = set()
 
 
 def _get(url: str, params: Optional[Dict] = None) -> Optional[Any]:
@@ -104,7 +132,8 @@ def _get(url: str, params: Optional[Dict] = None) -> Optional[Any]:
     if cache_key in _cache and now - _cache[cache_key]["ts"] < CACHE_TTL:
         return _cache[cache_key]["data"]
     try:
-        r = requests.get(url, params=params, timeout=10)
+        timeout = BOXSCORE_TIMEOUT if url == _SUMMARY else REQUEST_TIMEOUT
+        r = requests.get(url, params=params, timeout=timeout)
         r.raise_for_status()
         data = r.json()
         _cache[cache_key] = {"data": data, "ts": now}
@@ -245,8 +274,8 @@ def _fetch_boxscore(game_id: str, home_tri: str, away_tri: str) -> Dict[str, Lis
             team_players = []
             for ath_obj in athletes:
                 ath         = ath_obj.get("athlete", {})
-                did_not_play = ath_obj.get("didNotPlay", False)
-                stats       = ath_obj.get("stats", [])
+                stats       = ath_obj.get("stats") or []
+                did_not_play = ath_obj.get("didNotPlay", False) or not stats
 
                 fgm, fga   = _split_made_att(_val(stats, "FG"))
                 fg3m, fg3a = _split_made_att(_val(stats, "3PT"))
@@ -263,7 +292,7 @@ def _fetch_boxscore(game_id: str, home_tri: str, away_tri: str) -> Dict[str, Lis
                         pm_val = _int_val(stats, pm_label)
                         break
 
-                team_players.append({
+                box_player = {
                     "personId":  player_id_for(ath.get("displayName", "")),
                     "espnId":    int(ath.get("id", 0) or 0),
                     "name":      ath.get("displayName", ""),
@@ -282,7 +311,10 @@ def _fetch_boxscore(game_id: str, home_tri: str, away_tri: str) -> Dict[str, Lis
                     "tov":       _int_val(stats, "TO"),
                     "min":       _val(stats, "MIN"),
                     "plusMinus": pm_val,
-                })
+                }
+                # Scored from this game's box score; None for DNP, like the archived game log.
+                box_player["fpts"] = None if did_not_play else fantasy_points(box_player)
+                team_players.append(box_player)
 
             if is_home:
                 home_players = team_players
@@ -295,22 +327,42 @@ def _fetch_boxscore(game_id: str, home_tri: str, away_tri: str) -> Dict[str, Lis
     return {"home": home_players, "away": away_players}
 
 
-def _apply_boxscore_teams(players: Dict[str, List], home_tri: str, away_tri: str,
-                         nba_data: Optional[List[Dict]]) -> None:
-    """Apply observed teams to shared season players without rewriting unchanged teams."""
-    if not nba_data:
+def observe_player_team(player: Dict, team: str, game_date: date, tipoff: Optional[datetime]) -> bool:
+    """Apply a team from a game, ignoring older observations from either feed."""
+    observation = (game_date, tipoff or datetime.min.replace(tzinfo=timezone.utc))
+    with _team_lock:
+        previous = player.get("_TEAM_OBSERVATION")
+        if previous is not None and observation <= previous[0]:
+            return False
+        player["_TEAM_OBSERVATION"] = (observation, team)
+        if player.get("TEAM") == team:
+            return False
+        player["TEAM"] = team
+        return True
+
+
+def _apply_boxscore_teams(players: Dict[str, List], game: Dict,
+                         by_id: Dict[int, Dict], extra_team_rows: Optional[Dict[int, Dict]]) -> None:
+    if not by_id and extra_team_rows is None:
         return
-    by_id = {p.get("PLAYER_ID"): p for p in nba_data}
-    for side, tricode in (("home", home_tri), ("away", away_tri)):
+    try:
+        tipoff = datetime.fromisoformat((game.get("gameTime") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return
+    game_date = tipoff.astimezone(_ET).date()
+    for side in ("home", "away"):
+        tricode = game[side]["tricode"]
         if tricode not in TEAM_IDS:
             continue
         for box_player in players[side]:
             person_id = box_player.get("personId")
-            player = by_id.get(person_id) if person_id else None
-            if player is not None and player.get("TEAM") != tricode:
-                with _team_lock:
-                    if player.get("TEAM") != tricode:
-                        player["TEAM"] = tricode
+            if not person_id or box_player.get("status") == "DNP":
+                continue
+            player = by_id.get(person_id)
+            if player is None and extra_team_rows is not None:
+                player = extra_team_rows.setdefault(person_id, {"PLAYER_ID": person_id})
+            if player is not None:
+                observe_player_team(player, tricode, game_date, tipoff)
 
 
 def _roster_from_pkl(tricode: str, nba_data: Optional[List[Dict]]) -> List[Dict]:
@@ -334,6 +386,8 @@ def _roster_from_pkl(tricode: str, nba_data: Optional[List[Dict]]) -> List[Dict]
             "season_ppg": round(p.get("PPG_LAST", 0), 1),
             "season_rpg": round(p.get("RPG_LAST", 0), 1),
             "season_apg": round(p.get("APG_LAST", 0), 1),
+            # From the unrounded averages, like every other FPTS on the site.
+            "season_fpts": fantasy_points(p, lambda stat: f"{PER_GAME_KEYS[stat].upper()}_LAST"),
         })
     result.sort(key=lambda x: x["season_ppg"], reverse=True)
     return result
@@ -342,6 +396,14 @@ def _roster_from_pkl(tricode: str, nba_data: Optional[List[Dict]]) -> List[Dict]
 def _todays_date_str() -> str:
     """Return today's date in YYYYMMDD format (Eastern Time)."""
     return datetime.now(_ET).strftime("%Y%m%d")
+
+
+def _late_night_date_str() -> Optional[str]:
+    """Yesterday's date (YYYYMMDD) while its late games may still be running, else None."""
+    now = datetime.now(_ET)
+    if now.hour >= LATE_GAMES_UNTIL_HOUR:
+        return None
+    return (now - timedelta(days=1)).strftime("%Y%m%d")
 
 
 def _current_season() -> str:
@@ -372,7 +434,9 @@ def _filter_games_by_days(games: List[Dict], days: int) -> List[Dict]:
     return filtered
 
 
-def _attach_rosters(games: List[Dict], nba_data: Optional[List[Dict]]) -> List[Dict]:
+def attach_rosters(games: List[Dict], nba_data: Optional[List[Dict]]) -> List[Dict]:
+    """Add season rosters to scheduled games. Costs a scan of nba_data per team, so
+    callers with a long list (the upcoming schedule) should pass only the games they return."""
     for game in games:
         home_tri = game["home"]["tricode"]
         away_tri = game["away"]["tricode"]
@@ -529,39 +593,67 @@ def _fetch_upcoming_games(days: int, nba_data: Optional[List[Dict]]) -> Optional
 # Public API (identical signatures to original)
 # ---------------------------------------------------------------------------
 
-def get_todays_games(nba_data: Optional[List[Dict]] = None) -> List[Dict]:
-    """Return today's games with live scores and player stats where available."""
-    data = _get(_SCOREBOARD, params={"dates": _todays_date_str()})
-    if not data:
+def _todays_boxscore(game: Dict) -> Dict[str, List]:
+    """Box score for one of today's started games. Runs in a worker thread, so it never raises."""
+    try:
+        # live_ttl=0: live games rely on _get's 30s cache, as before; finals are fetched once.
+        return _game_boxscore(game, game["status"] == 2, live_ttl=0)
+    except Exception as exc:
+        print(f"[live_games] boxscore error ({game.get('gameId', '')}): {exc}")
+        return {"home": [], "away": []}
+
+
+def _late_games() -> List[Dict]:
+    """Yesterday's games still being played after midnight Eastern.
+
+    ESPN lists a game under the date it tipped off, so these are missing from today's
+    scoreboard. One that ends stays (as a final) until the morning cutoff, rather than
+    vanishing at the buzzer.
+    """
+    date_key = _late_night_date_str()
+    if not date_key:
+        _late_game_ids.clear()
         return []
+    data = _get(_SCOREBOARD, params={"dates": date_key}) or {}
+    games = [game for game in map(_parse_espn_game, data.get("events", [])) if game]
+    _late_game_ids.update(game["gameId"] for game in games if game["status"] == 2)
+    return [game for game in games if game["gameId"] in _late_game_ids]
 
-    result = []
-    for event in data.get("events", []):
-        game = _parse_espn_game(event)
-        if not game:
-            continue
 
+def get_todays_games(nba_data: Optional[List[Dict]] = None,
+                     extra_team_rows: Optional[Dict[int, Dict]] = None) -> List[Dict]:
+    """Return today's games with live scores and player stats where available."""
+    date_key = _todays_date_str()
+    data = _get(_SCOREBOARD, params={"dates": date_key})
+    if not data:
+        # ESPN is down or slow: show the last slate built today rather than nothing.
+        return _last_today["games"] if _last_today["date"] == date_key else []
+
+    games = _late_games() + [game for game in map(_parse_espn_game, data.get("events", [])) if game]
+
+    # Live or final — fetch the real box scores side by side. The requests spend their
+    # time waiting on ESPN, so threads overlap that waiting; map() keeps scoreboard order.
+    started = [game for game in games if game["status"] in (2, 3)]
+    boxscores: Dict[str, Dict[str, List]] = {}
+    if started:
+        with ThreadPoolExecutor(max_workers=min(BOXSCORE_WORKERS, len(started))) as pool:
+            boxscores = dict(zip((game["gameId"] for game in started), pool.map(_todays_boxscore, started)))
+
+    by_id = {p.get("PLAYER_ID"): p for p in nba_data or []}
+    for game in games:
         home_tri = game["home"]["tricode"]
         away_tri = game["away"]["tricode"]
-
-        if game["status"] in (2, 3):
-            # Live or final — fetch real boxscore
-            players = _fetch_boxscore(game["gameId"], home_tri, away_tri)
-            if players["home"] or players["away"]:
-                _apply_boxscore_teams(players, home_tri, away_tri, nba_data)
-                game["players"] = players
-            else:
-                # Fall back to season rosters if boxscore is empty
-                game["players"]["home"] = _roster_from_pkl(home_tri, nba_data)
-                game["players"]["away"] = _roster_from_pkl(away_tri, nba_data)
+        players = boxscores.get(game["gameId"])
+        if players and (players["home"] or players["away"]):
+            _apply_boxscore_teams(players, game, by_id, extra_team_rows)
+            game["players"] = players
         else:
-            # Scheduled later today — show season rosters
+            # Scheduled later today, or the box score is empty — show season rosters
             game["players"]["home"] = _roster_from_pkl(home_tri, nba_data)
             game["players"]["away"] = _roster_from_pkl(away_tri, nba_data)
 
-        result.append(game)
-
-    return result
+    _last_today.update(date=date_key, games=games)
+    return games
 
 
 # ---------------------------------------------------------------------------
@@ -880,19 +972,23 @@ def get_playbyplay(game_id: str) -> Dict:
 
 
 def get_upcoming_games(days: int = 365, nba_data: Optional[List[Dict]] = None) -> List[Dict]:
-    """Return scheduled games in the next *days* days, cached in nba_upcoming_data.csv."""
+    """Return scheduled games in the next *days* days, cached in nba_upcoming_data.csv.
+
+    Without nba_data the games carry empty rosters; a caller that returns only a few of
+    them should do that and call attach_rosters() on the ones it keeps.
+    """
     cache_date = _todays_date_str()
     cached_games = _load_upcoming_csv(cache_date)
 
     if cached_games is not None:
-        return _attach_rosters(_filter_games_by_days(cached_games, days), nba_data)
+        return attach_rosters(_filter_games_by_days(cached_games, days), nba_data)
 
     upcoming = _fetch_upcoming_games(365, nba_data)
     if upcoming is None:
         # Don't cache a failure; the next request will retry ESPN.
         return []
     _write_upcoming_csv(cache_date, upcoming)
-    return _attach_rosters(_filter_games_by_days(upcoming, days), nba_data)
+    return attach_rosters(_filter_games_by_days(upcoming, days), nba_data)
 
 
 def current_week_bounds(now=None):
@@ -935,11 +1031,17 @@ def _weekly_events(day, today):
     return events
 
 
-def _weekly_boxscore(game: Dict, is_live: bool):
+def _game_boxscore(game: Dict, is_live: bool, live_ttl: float = LIVE_BOX_TTL):
+    """Box score for a started game, shared by today's slate and the weekly PRA card.
+
+    A final game's box score never changes, so it is fetched once and kept for this
+    process. A live one is reused for live_ttl seconds. If ESPN returns nothing, the
+    last good box score is returned instead.
+    """
     game_id = str(game["gameId"])
     now_ts = time.time()
     cached = _WEEK_BOX_CACHE.get(game_id)
-    if cached and (cached["final"] or (is_live and now_ts - cached["ts"] < LIVE_BOX_TTL)):
+    if cached and (cached["final"] or (is_live and now_ts - cached["ts"] < live_ttl)):
         return cached["players"]
     if not is_live:
         # A summary cached while the game was live must be refreshed once before
@@ -951,6 +1053,8 @@ def _weekly_boxscore(game: Dict, is_live: bool):
         _WEEK_BOX_CACHE[game_id] = {
             "players": players, "final": not is_live, "ts": now_ts,
         }
+    elif cached:
+        return cached["players"]
     return players
 
 
@@ -982,7 +1086,7 @@ def get_weekly_top_pra(now=None) -> Dict:
             if not game:
                 continue
             is_live = game["status"] == 2
-            players = _weekly_boxscore(game, is_live)
+            players = _game_boxscore(game, is_live)
             for side, opponent_side in (("home", "away"), ("away", "home")):
                 for player in players.get(side, []):
                     if player.get("status") == "DNP":

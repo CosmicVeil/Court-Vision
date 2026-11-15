@@ -8,6 +8,7 @@ import { isAuthenticated } from "../utils/auth";
 import { buildApiUrl } from "../config/api";
 import { samePlayerName } from "../utils/playerNames";
 import { extractWeeklyPraPlayer, formatPraGameDate } from "../utils/weeklyPra";
+import { getAccuracyHighlights } from "../utils/predictionAccuracy";
 import { enterDelay, getRevealDelay } from "../utils/scrollReveal";
 
 // Inline style placing a data-reveal element at `index` in its section's stagger.
@@ -160,7 +161,7 @@ function TrendingSection({ onPlayerClick, onSettled }) {
         </div>
         <div className="trend-empty-info">
           <h3>NO LIVE GAMES TODAY</h3>
-          <p className="featured-time">Next-season XGBoost projections and full season stats are still a click away</p>
+          <p className="featured-time">Our model's projections for next season and full season stats are still a click away</p>
           <Link to="/games" className="cta-button primary trend-empty-cta">VIEW GAME SCHEDULE →</Link>
         </div>
       </div>
@@ -175,9 +176,72 @@ function TrendingSection({ onPlayerClick, onSettled }) {
   return <div className="featured-grid" data-defer>{cards}</div>;
 }
 
+// How this season's projections are holding up against the games played so far. Renders nothing
+// until the API reports a snapshot the backend rated as good.
+function ModelAccuracy() {
+  const [highlights, setHighlights] = useState(null);
+
+  useEffect(() => {
+    fetch(buildApiUrl('predictions/accuracy'))
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => setHighlights(getAccuracyHighlights(data)))
+      .catch(e => console.error("Prediction accuracy fetch failed", e));
+  }, []);
+
+  if (!highlights) return null;
+  return (
+    <aside className="model-accuracy-block" aria-label={`Projection accuracy, ${highlights.season} season so far`}>
+    <div className="model-accuracy">
+      <div className="model-accuracy-copy">
+        <span className="model-accuracy-eyebrow">{highlights.season} REPORT CARD</span>
+        <p className="model-accuracy-claim">
+          <strong>{highlights.edgePct}% closer</strong> on scoring than assuming every player repeats last season
+        </p>
+        <p className="model-accuracy-meta">
+          {highlights.players} players with {highlights.minGames}+ games · updated {formatPraGameDate(highlights.asOf)}
+        </p>
+      </div>
+      <dl className="model-accuracy-stats">
+        {highlights.stats.map(stat => (
+          <div key={stat.key} className="model-accuracy-stat">
+            <dd className="pra-val">±{stat.miss}</dd>
+            <dt className="pra-lbl">{stat.label} avg miss</dt>
+          </div>
+        ))}
+      </dl>
+    </div>
+    {highlights.bestCalls.length > 0 && (
+      <ul className="called-it-grid" aria-label="Closest projections so far">
+        {highlights.bestCalls.map(call => (
+          <li key={call.id} className="called-it-card">
+            <span className="model-accuracy-eyebrow">CALLED IT</span>
+            <h3 className="called-it-name">{call.name}</h3>
+            <p className="model-accuracy-meta">{call.meta}</p>
+            <table className="called-it-table">
+              <thead>
+                <tr><td /><th scope="col">Projected</th><th scope="col">Actual</th></tr>
+              </thead>
+              <tbody>
+                {call.stats.map(stat => (
+                  <tr key={stat.key}>
+                    <th scope="row">{stat.label}</th>
+                    <td>{stat.predicted}</td>
+                    <td>{stat.actual}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </li>
+        ))}
+      </ul>
+    )}
+    </aside>
+  );
+}
+
 const STEPS = [
   { number: "01", title: "CREATE YOUR ACCOUNT", text: "Sign up in seconds and personalize your analytics feed with your favorite NBA franchises and players." },
-  { number: "02", title: "EXPLORE & ANALYZE", text: "Dig into live box scores, multi-season player stats, and XGBoost projections for this season." },
+  { number: "02", title: "EXPLORE & ANALYZE", text: "Dig into live box scores, multi-season player stats, and our projections for this season." },
   { number: "03", title: "STAY AHEAD", text: "Receive daily value recommendations, automated injury adjustments, and real-time game probabilities." },
 ];
 
@@ -788,11 +852,12 @@ const Home = () => {
         <div className="ai-content">
           <SectionHead
             id="home-leaders-title"
-            eyebrow="XGBOOST FORECASTING"
+            eyebrow="OUR MODEL"
             title="PROJECTED"
             accent="LEADERS"
-            lead="XGBoost models trained on past seasons project this season's top scorers, playmakers, rebounders and breakout players"
+            lead="We use past seasons' stats to predict this season's top scorers, playmakers, rebounders and breakout players."
           />
+          <ModelAccuracy />
           <div data-reveal style={revealDelay(1)}>
             <AIPredictions onPlayerClick={handlePlayerClick} onContentChange={setLeadersContent} />
           </div>
@@ -806,7 +871,7 @@ const Home = () => {
           eyebrow="GET STARTED"
           title="ELEVATE YOUR"
           accent="COURT VISION"
-          lead="Live box scores, multi-season player stats and XGBoost projections for this season, all in one place."
+          lead="Live box scores, multi-season player stats and our projections for this season, all in one place."
         />
         <div className="home-cta-actions" data-reveal style={revealDelay(1)}>
           <Link to="/stats" className="cta-button primary large">START ANALYZING</Link>

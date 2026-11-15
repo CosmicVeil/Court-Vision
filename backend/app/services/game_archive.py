@@ -8,6 +8,8 @@ Each completed game is fetched once from ESPN's summary endpoint and written to:
   game_raw_summaries the trimmed ESPN JSON (box score, header, odds, play-by-play), so new
                      features can be extracted later without re-downloading
 
+The Games page reads finished games back from here (past_games, archived_game).
+
 The view player_game_features adds leakage-free context for training (rest days,
 back-to-backs, rolling averages over *previous* games only).
 
@@ -29,8 +31,9 @@ import requests
 from psycopg.types.json import Jsonb
 
 from app import db
-from app.services.live_games import TEAM_IDS
-from app.utils.player_ids import nba_player_id
+from app.services.live_games import TEAM_IDS, TEAM_LOGOS, TEAM_NAMES
+from app.utils.fantasy import FANTASY_WEIGHTS, fantasy_points
+from app.utils.player_ids import nba_player_id, player_id_for
 from app.utils.player_names import normalize_player_name
 
 _ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba"
@@ -559,13 +562,14 @@ def season_player_averages(conn, season_year: int) -> List[Dict]:
     return averages
 
 
-def latest_player_teams(conn) -> Dict[int, str]:
-    """Return each player's team from their latest archived game with an NBA team."""
+def latest_player_teams(conn) -> Dict[int, Tuple[str, date, Optional[datetime]]]:
+    """Return each player's team and tip-off from their latest archived NBA game."""
     rows = conn.execute("""
         SELECT DISTINCT ON (p.nba_player_id)
             p.nba_player_id, p.team, p.game_date, g.tipoff
         FROM player_game_stats p JOIN games g USING (game_id)
         WHERE p.nba_player_id IS NOT NULL
+            AND p.did_not_play IS NOT TRUE
             AND p.team = ANY(%s)
         ORDER BY p.nba_player_id, p.game_date DESC, g.tipoff DESC NULLS LAST
     """, (list(TEAM_IDS),)).fetchall()
@@ -576,8 +580,9 @@ def latest_player_teams(conn) -> Dict[int, str]:
         player_id = int(row["nba_player_id"])
         recency = (row["game_date"], row["tipoff"] or datetime.min.replace(tzinfo=timezone.utc))
         if player_id not in latest or recency > latest[player_id][0]:
-            latest[player_id] = (recency, row["team"])
-    return {player_id: team for player_id, (_, team) in latest.items()}
+            latest[player_id] = (recency, row)
+    return {player_id: (row["team"], row["game_date"], row["tipoff"])
+            for player_id, (_, row) in latest.items()}
 
 
 _LOG_FIELDS = ("starter", "did_not_play", "dnp_reason", "minutes", "pts", "reb", "oreb", "dreb", "ast",
@@ -588,13 +593,15 @@ def _pct(made: int, attempted: int) -> Optional[float]:
     return round(100 * made / attempted, 1) if attempted else None
 
 
-def _averages(games: List[Dict]) -> Optional[Dict]:
+def _averages(games: List[Dict], weights: Optional[Dict] = None) -> Optional[Dict]:
     if not games:
         return None
     total = lambda key: sum(g[key] or 0 for g in games)
     averages = {"games": len(games)}
     for key in ("minutes", "pts", "reb", "ast", "stl", "blk", "tov", "fg3m"):
         averages[key] = round(total(key) / len(games), 1)
+    # Fantasy points are linear, so the average of per-game FPTS is FPTS of the raw averages.
+    averages["fpts"] = fantasy_points({key: total(key) / len(games) for key in FANTASY_WEIGHTS}, weights=weights)
     averages["fg_pct"] = _pct(total("fgm"), total("fga"))
     averages["fg3_pct"] = _pct(total("fg3m"), total("fg3a"))
     averages["ft_pct"] = _pct(total("ftm"), total("fta"))
@@ -936,7 +943,8 @@ def _season_teams(games: List[Dict]) -> List[str]:
     return teams
 
 
-def player_game_log(conn, player_id: int, limit: int = 10, season: Optional[str] = None) -> Dict:
+def player_game_log(conn, player_id: int, limit: int = 10, season: Optional[str] = None,
+                    weights: Optional[Dict] = None) -> Dict:
     """Games for an NBA.com player ID and season, newest first, with averages."""
     is_mock = getattr(conn, "_is_mock", False) or "Mock" in conn.__class__.__name__
 
@@ -989,6 +997,8 @@ def player_game_log(conn, player_id: int, limit: int = 10, season: Optional[str]
             if not games:
                 teams, absence = _fetch_espn_season_absence(espn_id, target_year)
 
+    # Copies, because ESPN games are shared entries in _espn_athlete_cache. DNP games score nothing.
+    games = [{**g, "fpts": None if g.get("did_not_play") else fantasy_points(g, weights=weights)} for g in games]
     played = [g for g in games if not g.get("did_not_play")]
     counted = [g for g in played if g.get("season_type") != 1] or played
     return {
@@ -999,11 +1009,151 @@ def player_game_log(conn, player_id: int, limit: int = 10, season: Optional[str]
         "available_seasons": available_seasons(),
         "games": games[:limit],
         "averages": {
-            "last5": _averages(counted[:5]),
-            "last10": _averages(counted[:10]),
-            "season": _averages(counted),
+            "last5": _averages(counted[:5], weights),
+            "last10": _averages(counted[:10], weights),
+            "season": _averages(counted, weights),
         },
     }
+
+
+# ---------------------------------------------------------------------------
+# Reads for the Games page (past games)
+# ---------------------------------------------------------------------------
+
+_GAME_CARD_COLUMNS = ("game_id, game_date, tipoff, home_team, away_team, home_score, away_score, "
+                      "home_periods, away_periods, num_periods, venue, home_record, away_record")
+
+
+def _game_card(row: Dict) -> Dict:
+    """An archived game in the shape live_games builds, so the Games page renders both alike."""
+    def team(side: str) -> Dict:
+        tricode = row[f"{side}_team"]
+        city, name = TEAM_NAMES.get(tricode, ("", tricode))
+        return {
+            "tricode": tricode, "name": name, "city": city,
+            "score": row[f"{side}_score"] or 0,
+            "logo": TEAM_LOGOS.get(tricode, ""),
+            "quarters": [{"q": i + 1, "score": score} for i, score in enumerate(row[f"{side}_periods"] or [])],
+            "record": row[f"{side}_record"] or "",
+        }
+
+    day = row["game_date"]
+    overtimes = (row["num_periods"] or 4) - 4
+    final = "Final" if overtimes <= 0 else "Final/OT" if overtimes == 1 else f"Final/{overtimes}OT"
+    return {
+        "gameId": row["game_id"],
+        "status": 3,
+        # Every past game is final, so the date is what tells the cards apart.
+        "statusText": f"{final} · {day:%b} {day.day}, {day.year}",
+        "gameTime": row["tipoff"].isoformat() if row["tipoff"] else "",
+        "gameDate": day.strftime("%Y%m%d"),
+        "arena": row["venue"] or "",
+        "home": team("home"),
+        "away": team("away"),
+        "period": row["num_periods"] or 4,
+        "gameClock": "",
+        "players": {"home": [], "away": []},
+    }
+
+
+def past_games(conn, limit: int, offset: int = 0, before: Optional[date] = None) -> Tuple[List[Dict], int]:
+    """One page of archived games played before `before` (default: today, US Eastern), newest
+    first, without box scores. Returns (games, total). Today's finals are left to the live slate."""
+    before = before or datetime.now(_ET).date()
+    total = conn.execute("SELECT COUNT(*) AS total FROM games WHERE game_date < %s", (before,)).fetchone()["total"]
+    rows = conn.execute(
+        f"SELECT {_GAME_CARD_COLUMNS} FROM games WHERE game_date < %s "
+        "ORDER BY game_date DESC, tipoff DESC, game_id DESC LIMIT %s OFFSET %s",
+        (before, limit, offset),
+    ).fetchall()
+    return [_game_card(row) for row in rows], total
+
+
+# Reads for the team page
+# ---------------------------------------------------------------------------
+
+def team_listed_players(conn, team: str, season_year: int) -> List[Dict]:
+    """Players whose latest box-score listing this season (preseason aside) is with this team,
+    including ones who were listed but did not play. A box score names injured and inactive
+    players too, so this finds a player who has been out all season, which season averages
+    (played games only) never can. Rows: nba_player_id (may be None), player_name, position."""
+    return conn.execute(
+        """
+        SELECT nba_player_id, player_name, position FROM (
+            SELECT DISTINCT ON (p.espn_player_id) p.nba_player_id, p.player_name, p.position, p.team
+            FROM player_game_stats p JOIN games g USING (game_id)
+            WHERE p.season = %s AND p.season_type <> 1
+            ORDER BY p.espn_player_id, p.game_date DESC, g.tipoff DESC NULLS LAST
+        ) latest WHERE team = %s
+        """,
+        (season_year, team),
+    ).fetchall()
+
+
+def team_season_games(conn, team: str, season_year: int) -> List[Dict]:
+    """A team's finished games in one season, newest first, from that team's side (opponent,
+    W/L, its score first). Preseason is left out; play-in and playoff games carry season_type."""
+    rows = conn.execute(
+        "SELECT game_id, game_date, season_type, home_team, away_team, home_score, away_score, num_periods "
+        "FROM games WHERE season = %s AND season_type <> 1 AND (home_team = %s OR away_team = %s) "
+        "ORDER BY game_date DESC, tipoff DESC NULLS LAST, game_id DESC",
+        (season_year, team, team),
+    ).fetchall()
+    games = []
+    for row in rows:
+        is_home = row["home_team"] == team
+        opponent = row["away_team"] if is_home else row["home_team"]
+        team_score, opp_score = (row["home_score"], row["away_score"]) if is_home else \
+            (row["away_score"], row["home_score"])
+        scored = team_score is not None and opp_score is not None and team_score != opp_score
+        games.append({
+            "game_id": row["game_id"], "date": row["game_date"].isoformat(),
+            "season_type": row["season_type"], "is_home": is_home,
+            "opponent": opponent, "opponent_name": " ".join(TEAM_NAMES.get(opponent, ("", opponent))).strip(),
+            "opponent_logo": TEAM_LOGOS.get(opponent, ""),
+            # A game stored without a usable score has no result rather than a made-up loss.
+            "result": ("W" if team_score > opp_score else "L") if scored else None,
+            "score": f"{team_score}-{opp_score}" if scored else None,
+            "overtimes": max((row["num_periods"] or 4) - 4, 0),
+        })
+    return games
+
+
+def _box_player(row: Dict) -> Dict:
+    """A player_game_stats row as a live box score line (see live_games._fetch_boxscore)."""
+    dnp = bool(row["did_not_play"])
+    player = {
+        "personId": row["nba_player_id"] or player_id_for(row["player_name"]),
+        "espnId": row["espn_player_id"],
+        "name": row["player_name"],
+        "jerseyNum": row["jersey"] or "",
+        "position": row["position"] or "",
+        "status": "DNP" if dnp else "ACTIVE",
+        "oncourt": False,
+        "min": "0" if dnp or row["minutes"] is None else f"{row['minutes']:.0f}",
+        "plusMinus": row["plus_minus"] or 0,
+    }
+    for stat in ("pts", "reb", "ast", "stl", "blk", "fgm", "fga", "fg3m", "fg3a", "ftm", "fta", "tov"):
+        player[stat] = row[stat] or 0
+    player["fpts"] = None if dnp else fantasy_points(player)
+    return player
+
+
+def archived_game(conn, game_id: str) -> Optional[Dict]:
+    """One archived game with its box score, or None if it was never archived."""
+    row = conn.execute(f"SELECT {_GAME_CARD_COLUMNS} FROM games WHERE game_id = %s", (str(game_id),)).fetchone()
+    if not row:
+        return None
+    game = _game_card(row)
+    # Starters first: the box score treats the first five players of each team as the starters.
+    players = conn.execute(
+        "SELECT * FROM player_game_stats WHERE game_id = %s "
+        "ORDER BY starter DESC NULLS LAST, did_not_play NULLS LAST, minutes DESC NULLS LAST, player_name",
+        (str(game_id),),
+    ).fetchall()
+    for player in players:
+        game["players"]["home" if player["is_home"] else "away"].append(_box_player(player))
+    return game
 
 
 # ---------------------------------------------------------------------------
@@ -1151,6 +1301,8 @@ def _catch_up_in_background(start: Optional[date] = None) -> None:
             print(f"[game_archive] fetched {bios} player bios")
         if counts['archived'] > 0 or linked > 0 or bios > 0:
             from app import state
+            if counts['archived'] > 0 or linked > 0:
+                state.apply_archive_teams(conn)
             state.load_current_season(conn)
     except Exception as exc:
         print(f"[game_archive] background catch-up failed: {exc}")
@@ -1167,6 +1319,7 @@ def _archive_in_background(game_id: str) -> None:
             return
         if archive_game(conn, game_id):
             from app import state
+            state.apply_archive_teams(conn)
             state.load_current_season(conn)
             return
     except Exception as exc:

@@ -486,6 +486,8 @@ class CurrentSeasonStateTests(unittest.TestCase):
         self.enterContext(patch.object(db, 'init_db', side_effect=lambda: events.append('init_db')))
         schedule = self.enterContext(patch.object(game_archive, 'schedule_catch_up'))
         daily = self.enterContext(patch.object(game_archive, 'start_daily_catch_up', create=True))
+        self.enterContext(patch.object(state, 'start_live_refresh'))
+        self.enterContext(patch.object(state, 'start_prediction_accuracy'))
         state.initialize()
         self.assertLess(events.index('assign_player_ids'), events.index('load_current_season'))
         self.assertLess(events.index('init_db'), events.index('load_current_season'))
@@ -503,7 +505,7 @@ class CurrentSeasonStateTests(unittest.TestCase):
 
 
 SO_FAR_ROW_KEYS = tuple(f'so_far_{key}' for key in (
-    'ppg', 'apg', 'rpg', 'spg', 'bpg', 'tov', 'mpg', 'fg_pct', 'fg3_pct', 'ft_pct', 'gp'))
+    'ppg', 'apg', 'rpg', 'spg', 'bpg', 'tov', 'mpg', 'fg_pct', 'fg3_pct', 'ft_pct', 'fantasy', 'gp'))
 
 
 def season_player(**changes):
@@ -536,6 +538,8 @@ class BackfillStartTests(unittest.TestCase):
         self.enterContext(patch.object(state, 'ai_available', False))
         self.enterContext(patch.object(game_archive, 'auto_archive_enabled', False))
         self.enterContext(patch.object(game_archive, 'start_daily_catch_up'))
+        self.enterContext(patch.object(state, 'start_live_refresh'))
+        self.enterContext(patch.object(state, 'start_prediction_accuracy'))
         schedule = self.enterContext(patch.object(game_archive, 'schedule_catch_up'))
         self.enterContext(patch.dict(os.environ, {'DATABASE_URL': 'postgresql://test.invalid/test',
                                                   'ARCHIVE_BACKFILL_START': '2026-10-01'}))
@@ -546,6 +550,8 @@ class BackfillStartTests(unittest.TestCase):
 class SeasonRouteTestCase(unittest.TestCase):
     def setUp(self):
         self.pickle = season_player()
+        # Unrounded averages: fantasy is 24.14 + 1.2*7.24 + 1.5*8.04 + 3 + 1.5 - 3.1 = 46.288 -> 46.3,
+        # where scoring the rounded 24.1/7.2/8.0 would give 46.1.
         self.current = season_player(TEAM='DAL', PPG_LAST=24.14, RPG_LAST=7.24, APG_LAST=8.04,
                                      TOV_LAST=3.1, MIN_LAST=32.5, GAMES_PLAYED_LAST=4)
         for name, value in (
@@ -556,6 +562,8 @@ class SeasonRouteTestCase(unittest.TestCase):
             ('ai_available', False), ('is_render', False), ('predictions_cache', None),
         ):
             self.enterContext(patch.object(state, name, value))
+        # Offline: the routes' injury report (an ESPN call) is empty in these tests.
+        self.enterContext(patch('app.services.injuries.get_injuries', return_value={}))
         # Prediction/recommendation routes are gated; treat every request as a
         # signed-in user so these tests exercise the full (non-preview) path.
         self.enterContext(patch('app.auth.validate_token', return_value=1))
@@ -598,8 +606,8 @@ class PlayersRouteTests(SeasonRouteTestCase):
         self.assertEqual(result['players'], [])
         self.assertEqual(result['pagination']['total'], 1)
 
-    def test_teams_positions_and_missing_pickle_behavior_unchanged(self):
-        self.assertEqual(self.get_json('/api/teams'), {'teams': ['LAL']})
+    def test_teams_use_current_data_and_positions_use_pickle(self):
+        self.assertEqual(self.get_json('/api/teams'), {'teams': ['DAL']})
         self.assertEqual(self.get_json('/api/positions'), {'positions': ['F']})
         state.nba_data = None
         self.assertEqual(self.client.get('/api/players').status_code, 500)
@@ -642,7 +650,7 @@ class SearchAllTests(SeasonRouteTestCase):
         self.assertEqual(player['ml_stats'], {
             'so_far_stats': {'ppg': 24.1, 'apg': 8.0, 'rpg': 7.2, 'spg': 1.0, 'bpg': 0.5,
                              'tov': 3.1, 'mpg': 32.5, 'fg_pct': 50.0, 'fg3_pct': 30.0,
-                             'ft_pct': 80.0, 'gp': 4},
+                             'ft_pct': 80.0, 'fantasy': 46.3, 'gp': 4},
             'predicted_stats': prediction['predicted_stats'],
             'improvements': prediction['improvements'],
         })
@@ -689,11 +697,11 @@ class ArchiveOnlySearchTests(SeasonRouteTestCase):
         response = self.client.get('/api/players', query_string={'sort_by': 'age'})
         self.assertEqual(response.status_code, 200)
 
-    def test_pkl_player_result_unchanged(self):
+    def test_pkl_player_result_uses_current_team_and_preserves_history(self):
         players = self.get_json('/api/players/search-all?query=Test')['players']
         self.assertEqual(len(players), 1)
         original = players[0]
-        self.assertEqual(original['team'], 'LAL')
+        self.assertEqual(original['team'], 'DAL')
         self.assertEqual(original['history'], {
             '2026': _season_line(self.pickle),
             '2027': {**_season_line(self.current), 'in_progress': True},
@@ -779,13 +787,14 @@ class SearchAllSnapshotTests(SeasonRouteTestCase):
             },
             'ml_stats': None,
             'predictions_locked': False,
+            'injury': None,
             'history': {'2027': {
                 'ppg': 18.3, 'apg': 6.0, 'rpg': 5.0, 'spg': 1.0, 'bpg': 0.5,
                 'fg_pct': 50.0, 'fg3_pct': 30.0, 'ft_pct': 80.0,
                 'games_played': 3, 'minutes': 31.0, 'in_progress': True,
             }},
         }, {
-            'id': 1, 'name': 'Test Player', 'team': 'LAL', 'position': 'F', 'age': 31,
+            'id': 1, 'name': 'Test Player', 'team': 'DAL', 'position': 'F', 'age': 31,
             'current_stats': {
                 'ppg': 24.1, 'apg': 8.0, 'rpg': 7.2, 'spg': 1.0, 'bpg': 0.5,
                 'tov': 3.1, 'mpg': 32.5, 'fg_pct': 50.0, 'fg3_pct': 30.0,
@@ -795,11 +804,12 @@ class SearchAllSnapshotTests(SeasonRouteTestCase):
                 'so_far_stats': {
                     'ppg': 24.1, 'apg': 8.0, 'rpg': 7.2, 'spg': 1.0, 'bpg': 0.5,
                     'tov': 3.1, 'mpg': 32.5, 'fg_pct': 50.0, 'fg3_pct': 30.0,
-                    'ft_pct': 80.0, 'gp': 4,
+                    'ft_pct': 80.0, 'fantasy': 46.3, 'gp': 4,
                 },
                 'predicted_stats': {'ppg': 22.0}, 'improvements': {'ppg': 10.0},
             },
             'predictions_locked': False,
+            'injury': None,
             'history': {
                 '2026': {
                     'ppg': 20.0, 'apg': 6.0, 'rpg': 5.0, 'spg': 1.0, 'bpg': 0.5,
@@ -887,7 +897,7 @@ class PlayerByIdTests(SeasonRouteTestCase):
         })
         self.assertTrue(player['history']['2027']['in_progress'])
         self.assertEqual(player['current_stats']['ppg'], 24.1)
-        self.assertEqual(player['team'], 'LAL')
+        self.assertEqual(player['team'], 'DAL')
 
     def test_older_season_lookup_prefers_newest_then_nba_data(self):
         older = season_player(PLAYER_ID=7, PLAYER_NAME='Older Player', TEAM='BOS')
@@ -986,7 +996,8 @@ class PredictionsSoFarTests(SeasonRouteTestCase):
              'ppg_last': 15.0, 'predicted_ppg': 18.0},
         ]
         self.named_rows = [
-            {'PLAYER_NAME': 'Tést Player', 'PPG_LAST': 20.0, 'PREDICTED_PPG': 23.0, 'PPG_IMPROVEMENT': 15.0},
+            {'PLAYER_NAME': 'Tést Player', 'TEAM': 'LAL', 'PPG_LAST': 20.0,
+             'PREDICTED_PPG': 23.0, 'PPG_IMPROVEMENT': 15.0},
             {'PLAYER_NAME': 'Without Games', 'PPG_LAST': 15.0, 'PREDICTED_PPG': 18.0},
         ]
         state.predictions_cache = {
@@ -1001,10 +1012,13 @@ class PredictionsSoFarTests(SeasonRouteTestCase):
         expected = [
             {'so_far_ppg': 24.1, 'so_far_apg': 8.0, 'so_far_rpg': 7.2, 'so_far_spg': 1.0,
              'so_far_bpg': 0.5, 'so_far_tov': 3.1, 'so_far_mpg': 32.5, 'so_far_fg_pct': 50.0,
-             'so_far_fg3_pct': 30.0, 'so_far_ft_pct': 80.0, 'so_far_gp': 4},
+             'so_far_fg3_pct': 30.0, 'so_far_ft_pct': 80.0, 'so_far_fantasy': 46.3, 'so_far_gp': 4},
             {key: None for key in SO_FAR_ROW_KEYS},
         ]
-        self.assertEqual(rows, [{**original, **extra} for original, extra in zip(originals, expected)])
+        rows_with_stats = [{**original, **extra} for original, extra in zip(originals, expected)]
+        team_key = 'TEAM' if 'PLAYER_NAME' in originals[0] else 'team'
+        rows_with_stats[0][team_key] = 'DAL'
+        self.assertEqual(rows, rows_with_stats)
         self.assertEqual(state.predictions_cache, self.cache_before)
 
     def test_paginated_cache_enriches_without_mutation(self):
