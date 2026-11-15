@@ -74,6 +74,17 @@ TEAM_LOGOS = {
     for t, tid in TEAM_IDS.items()
 }
 
+# ESPN tags each play's team with its own numeric team id (not the NBA.com id above).
+# This maps ESPN team id -> our standard tricode so play-by-play can be coloured by team.
+ESPN_TEAM_ID_TO_TRICODE = {
+    "1": "ATL", "2": "BOS", "17": "BKN", "30": "CHA", "4": "CHI",
+    "5": "CLE", "6": "DAL", "7": "DEN", "8": "DET", "9": "GSW",
+    "10": "HOU", "11": "IND", "12": "LAC", "13": "LAL", "29": "MEM",
+    "14": "MIA", "15": "MIL", "16": "MIN", "3": "NOP", "18": "NYK",
+    "25": "OKC", "19": "ORL", "20": "PHI", "21": "PHX", "22": "POR",
+    "23": "SAC", "24": "SAS", "28": "TOR", "26": "UTA", "27": "WAS",
+}
+
 # ---------------------------------------------------------------------------
 # Simple TTL cache
 # ---------------------------------------------------------------------------
@@ -551,6 +562,321 @@ def get_todays_games(nba_data: Optional[List[Dict]] = None) -> List[Dict]:
         result.append(game)
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# Play-by-play + shot chart (ESPN summary `plays`)
+# ---------------------------------------------------------------------------
+
+# ESPN marks free throws as shooting plays but gives them a sentinel coordinate
+# (int32 min, ~-2.1e9). Any coordinate this far out of range is not a court location.
+_COORD_SENTINEL_LIMIT = 1000
+
+def _play_category(type_text: str, description: str, score_value: int,
+                   scoring: bool, shooting: bool) -> str:
+    """Classify a play for ticker colour-coding.
+
+    Returns one of: 'three', 'dunk', 'steal', 'block', 'score', 'miss', 'event'.
+    A made 3PT always wins (that's the marquee event users want highlighted).
+    ESPN has no standalone steal/block play types, so those are detected from the
+    play description text ("... blocks ...", "... steals ...").
+    """
+    type_lower = (type_text or "").lower()
+    desc_lower = (description or "").lower()
+    combined = f"{type_lower} {desc_lower}"
+
+    if shooting and scoring and score_value == 3:
+        return "three"
+    if "dunk" in combined or "alley" in combined:
+        return "dunk"
+    if "steal" in combined:
+        return "steal"
+    if "block" in combined:
+        return "block"
+    if shooting:
+        return "score" if scoring else "miss"
+    return "event"
+
+
+def _parse_play(play: Dict) -> Optional[Dict]:
+    """Convert one ESPN play object into our internal shape."""
+    try:
+        type_obj = play.get("type", {}) or {}
+        type_text = type_obj.get("text", "")
+        period_obj = play.get("period", {}) or {}
+        clock_obj = play.get("clock", {}) or {}
+        team_obj = play.get("team", {}) or {}
+
+        shooting = bool(play.get("shootingPlay"))
+        scoring = bool(play.get("scoringPlay"))
+        score_value = int(play.get("scoreValue", 0) or 0)
+
+        team_id = str(team_obj.get("id", "")) if team_obj else ""
+        tricode = ESPN_TEAM_ID_TO_TRICODE.get(team_id, "")
+
+        # Shot coordinate (field goals only — free throws carry a sentinel value).
+        shot = None
+        coord = play.get("coordinate") or {}
+        cx, cy = coord.get("x"), coord.get("y")
+        is_field_goal = shooting and "free throw" not in type_text.lower()
+        if (is_field_goal and isinstance(cx, (int, float)) and isinstance(cy, (int, float))
+                and abs(cx) <= _COORD_SENTINEL_LIMIT and abs(cy) <= _COORD_SENTINEL_LIMIT):
+            shot = {
+                "x": int(cx),
+                "y": int(cy),
+                "made": scoring,
+                "value": score_value if score_value else (3 if "three" in type_text.lower() else 2),
+                "type": type_text,
+            }
+
+        category = _play_category(type_text, play.get("text", ""), score_value, scoring, shooting)
+
+        return {
+            "id": str(play.get("id", "")),
+            "sequence": int(play.get("sequenceNumber", 0) or 0),
+            "period": int(period_obj.get("number", 0) or 0),
+            "periodLabel": period_obj.get("displayValue", ""),
+            "clock": clock_obj.get("displayValue", ""),
+            "text": play.get("text", ""),
+            "team": tricode,
+            "teamId": team_id,
+            "scoring": scoring,
+            "shooting": shooting,
+            "scoreValue": score_value,
+            "awayScore": int(play.get("awayScore", 0) or 0),
+            "homeScore": int(play.get("homeScore", 0) or 0),
+            "category": category,
+            "shot": shot,
+        }
+    except Exception as exc:
+        print(f"[live_games] play parse error: {exc}")
+        return None
+
+
+def _starters_from_boxscore(data: Dict, home_tri: str, away_tri: str) -> Dict[str, List[Dict]]:
+    """First five listed athletes per team from the boxscore = starters.
+
+    ESPN lists starters first in each team's statistics group.
+    """
+    result: Dict[str, List[Dict]] = {"home": [], "away": []}
+    try:
+        for team_obj in data.get("boxscore", {}).get("players", []):
+            tri = _normalize_tricode(team_obj.get("team", {}).get("abbreviation", ""))
+            side = "home" if tri == home_tri else ("away" if tri == away_tri else None)
+            if side is None:
+                continue
+            group = (team_obj.get("statistics") or [{}])[0]
+            athletes = group.get("athletes", [])
+            five = []
+            for ath_obj in athletes:
+                ath = ath_obj.get("athlete", {})
+                # starter flag is the most reliable; fall back to "not DNP" ordering
+                name = ath.get("displayName", "")
+                if not name:
+                    continue
+                five.append({
+                    "id": str(ath.get("id", "")),
+                    "name": name,
+                    "playerId": player_id_for(name),
+                    "jersey": ath.get("jersey", ""),
+                    "position": (ath.get("position", {}) or {}).get("abbreviation", "")
+                                if isinstance(ath.get("position"), dict) else "",
+                    "starter": bool(ath_obj.get("starter", False)),
+                })
+            # Prefer explicit starters; if none flagged, take the first five played.
+            flagged = [p for p in five if p["starter"]]
+            result[side] = (flagged[:5] if len(flagged) >= 5 else five[:5])
+    except Exception as exc:
+        print(f"[live_games] starters parse error: {exc}")
+    return result
+
+
+def _on_court_from_subs(plays_raw: List[Dict], athlete_names: Dict[str, str],
+                        starters: Dict[str, List[Dict]], team_of_athlete: Dict[str, str],
+                        home_tri: str, away_tri: str) -> Dict[str, List[Dict]]:
+    """Replay substitution plays to compute the current on-court five per team.
+
+    ESPN subs read "X enters the game for Y". We track IDs when available, falling
+    back to names. Never returns more than five per side; falls back to starters.
+    """
+    import re
+    by_side = {"home": {}, "away": {}}
+    name_to_id = {v: k for k, v in athlete_names.items()}
+
+    def side_for(athlete_id: str, name: str) -> Optional[str]:
+        tri = team_of_athlete.get(athlete_id, "")
+        if tri == home_tri:
+            return "home"
+        if tri == away_tri:
+            return "away"
+        return None
+
+    # Seed with starters.
+    for side in ("home", "away"):
+        for p in starters[side]:
+            by_side[side][p["id"] or p["name"]] = p
+
+    sub_re = re.compile(r"^(.*?) enters the game for (.*?)\s*$", re.IGNORECASE)
+    for raw in plays_raw:
+        text = raw.get("text", "") or ""
+        m = sub_re.match(text)
+        if not m:
+            continue
+        in_name, out_name = m.group(1).strip(), m.group(2).strip()
+        in_id = name_to_id.get(in_name, "")
+        out_id = name_to_id.get(out_name, "")
+        side = side_for(in_id, in_name) or side_for(out_id, out_name)
+        if side is None:
+            continue
+        # Remove the player going out (by id or name key).
+        for key in (out_id, out_name):
+            if key and key in by_side[side]:
+                del by_side[side][key]
+                break
+        # Add the player coming in.
+        entry = {
+            "id": in_id,
+            "name": in_name,
+            "playerId": player_id_for(in_name) if in_name else None,
+            "jersey": "",
+            "position": "",
+            "starter": False,
+        }
+        by_side[side][in_id or in_name] = entry
+
+    out: Dict[str, List[Dict]] = {}
+    for side in ("home", "away"):
+        five = list(by_side[side].values())
+        # Keep it sane: never more than five; if we somehow lost players, pad from starters.
+        if len(five) > 5:
+            five = five[-5:]
+        if len(five) < 5:
+            seen = {p["id"] or p["name"] for p in five}
+            for p in starters[side]:
+                if len(five) >= 5:
+                    break
+                if (p["id"] or p["name"]) not in seen:
+                    five.append(p)
+        out[side] = five[:5]
+    return out
+
+
+def _derive_possession(plays: List[Dict], home_tri: str, away_tri: str) -> str:
+    """Best-effort current possession tricode from the latest meaningful play."""
+    for play in reversed(plays):
+        text = (play.get("text", "") or "").lower()
+        team = play.get("team", "")
+        if not team:
+            continue
+        # A made shot / turnover / defensive rebound flips possession to the other team.
+        if "defensive rebound" in text or play.get("scoring"):
+            return away_tri if team == home_tri else home_tri
+        if "turnover" in text or "steal" in text:
+            # steal text is logged on the team that lost it; possession goes to the other side
+            return away_tri if team == home_tri else home_tri
+        # Offensive rebound / shot attempt / foul drawn keeps/sets possession with that team.
+        return team
+    return ""
+
+
+def get_playbyplay(game_id: str) -> Dict:
+    """Return play-by-play feed and shot chart data for a game from ESPN.
+
+    Shape:
+      {
+        "gameId": str,
+        "available": bool,          # False when ESPN has no plays yet (scheduled game)
+        "plays":  [ {play}, ... ],  # newest last (chronological, as ESPN returns)
+        "shots":  [ {shot + player + team}, ... ],
+        "teams":  {"home": tricode, "away": tricode},
+      }
+    """
+    data = _get(_SUMMARY, params={"event": str(game_id)})
+    empty = {"gameId": str(game_id), "available": False, "plays": [], "shots": [],
+             "teams": {"home": "", "away": ""}}
+    if not data:
+        return empty
+
+    # Resolve home/away tricodes from the header so shots can be side-coloured.
+    home_tri = away_tri = ""
+    try:
+        competitors = (data.get("header", {}).get("competitions", [{}])[0]
+                       .get("competitors", []))
+        for comp in competitors:
+            tri = ESPN_TEAM_ID_TO_TRICODE.get(str(comp.get("id", "")),
+                                              _normalize_tricode(comp.get("team", {}).get("abbreviation", "")))
+            if comp.get("homeAway") == "home":
+                home_tri = tri
+            elif comp.get("homeAway") == "away":
+                away_tri = tri
+    except Exception as exc:
+        print(f"[live_games] pbp header parse error: {exc}")
+
+    # Map ESPN athlete id -> display name and id -> team tricode from the boxscore
+    # (plays only carry athlete ids).
+    athlete_names: Dict[str, str] = {}
+    team_of_athlete: Dict[str, str] = {}
+    try:
+        for team_obj in data.get("boxscore", {}).get("players", []):
+            tri = _normalize_tricode(team_obj.get("team", {}).get("abbreviation", ""))
+            for group in team_obj.get("statistics", []):
+                for ath_obj in group.get("athletes", []):
+                    ath = ath_obj.get("athlete", {})
+                    aid = str(ath.get("id", ""))
+                    athlete_names[aid] = ath.get("displayName", "")
+                    team_of_athlete[aid] = tri
+    except Exception as exc:
+        print(f"[live_games] pbp athlete map error: {exc}")
+
+    starters = _starters_from_boxscore(data, home_tri, away_tri)
+
+    raw_plays = data.get("plays") or []
+    if not raw_plays:
+        return {**empty, "available": False, "teams": {"home": home_tri, "away": away_tri},
+                "starters": starters, "onCourt": starters, "possession": ""}
+
+    plays: List[Dict] = []
+    shots: List[Dict] = []
+    for raw in raw_plays:
+        parsed = _parse_play(raw)
+        if not parsed:
+            continue
+
+        # Resolve shooter name from the first participant athlete id.
+        shooter = ""
+        participants = raw.get("participants") or []
+        if participants:
+            ath_id = str(participants[0].get("athlete", {}).get("id", ""))
+            shooter = athlete_names.get(ath_id, "")
+        parsed["player"] = shooter
+        parsed["playerId"] = player_id_for(shooter) if shooter else None
+
+        plays.append(parsed)
+
+        if parsed["shot"] is not None:
+            shots.append({
+                **parsed["shot"],
+                "player": shooter,
+                "playerId": parsed["playerId"],
+                "team": parsed["team"],
+                "period": parsed["period"],
+                "clock": parsed["clock"],
+            })
+
+    on_court = _on_court_from_subs(raw_plays, athlete_names, starters,
+                                   team_of_athlete, home_tri, away_tri)
+    possession = _derive_possession(plays, home_tri, away_tri)
+
+    return {
+        "gameId": str(game_id),
+        "available": True,
+        "plays": plays,
+        "shots": shots,
+        "teams": {"home": home_tri, "away": away_tri},
+        "starters": starters,
+        "onCourt": on_court,
+        "possession": possession,
+    }
 
 
 def get_upcoming_games(days: int = 365, nba_data: Optional[List[Dict]] = None) -> List[Dict]:
