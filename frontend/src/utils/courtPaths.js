@@ -71,7 +71,8 @@ export function restrictedPath(end) {
   const startY = midY - r;
   const endX = hoopX;
   const endY = midY + r;
-  // sweep direction depends on which way "toward center" points
+  // Clockwise on the left end (counter-clockwise on the right). SVG y grows
+  // downward, so this is the arc in front of the rim, toward center court.
   const sweep = end === 'left' ? 1 : 0;
   return `M ${startX} ${startY} A ${r} ${r} 0 0 ${sweep} ${endX} ${endY}`;
 }

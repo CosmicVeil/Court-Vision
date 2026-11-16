@@ -853,6 +853,79 @@ def _on_court_from_subs(plays_raw: List[Dict], athlete_names: Dict[str, str],
     return out
 
 
+def _box_lines(data: Dict) -> Dict[str, Dict]:
+    """Box-score line for each athlete, keyed by ESPN id and by display name."""
+    lines: Dict[str, Dict] = {}
+    try:
+        for team_obj in data.get("boxscore", {}).get("players", []):
+            group = (team_obj.get("statistics") or [{}])[0]
+            labels = group.get("labels") or []
+
+            def cell(stats: List, label: str) -> str:
+                try:
+                    return str(stats[labels.index(label)])
+                except (ValueError, IndexError):
+                    return ""
+
+            for ath_obj in group.get("athletes") or []:
+                ath = ath_obj.get("athlete") or {}
+                stats = ath_obj.get("stats") or []
+                pos = ath.get("position") or {}
+                line = {
+                    "pts": cell(stats, "PTS"),
+                    "fg": cell(stats, "FG"),
+                    "reb": cell(stats, "REB"),
+                    "ast": cell(stats, "AST"),
+                    "pf": cell(stats, "PF"),
+                    "jersey": ath.get("jersey", ""),
+                    "position": pos.get("abbreviation", "") if isinstance(pos, dict) else "",
+                }
+                if ath.get("id"):
+                    lines[str(ath.get("id"))] = line
+                if ath.get("displayName"):
+                    lines[ath.get("displayName")] = line
+    except Exception as exc:
+        print(f"[live_games] box line parse error: {exc}")
+    return lines
+
+
+def _apply_box_lines(on_court: Dict[str, List[Dict]], lines: Dict[str, Dict]) -> Dict[str, List[Dict]]:
+    for side in ("home", "away"):
+        for player in on_court.get(side) or []:
+            line = lines.get(player.get("id", "")) or lines.get(player.get("name", "")) or {}
+            player["jersey"] = player.get("jersey") or line.get("jersey", "")
+            player["position"] = player.get("position") or line.get("position", "")
+            for key in ("pts", "fg", "reb", "ast", "pf"):
+                player[key] = line.get(key, "")
+    return on_court
+
+
+def _team_box_stats(data: Dict, home_tri: str, away_tri: str) -> Dict[str, Dict]:
+    """Team totals ESPN already computed: FG, 3PT, FT, paint, fast break, turnovers."""
+    wanted = {
+        "fieldGoalsMade-fieldGoalsAttempted": "fg",
+        "threePointFieldGoalsMade-threePointFieldGoalsAttempted": "fg3",
+        "freeThrowsMade-freeThrowsAttempted": "ft",
+        "pointsInPaint": "paint",
+        "fastBreakPoints": "fastBreak",
+        "turnovers": "tov",
+    }
+    out: Dict[str, Dict] = {"home": {}, "away": {}}
+    try:
+        for team in data.get("boxscore", {}).get("teams", []):
+            tri = _normalize_tricode((team.get("team") or {}).get("abbreviation", ""))
+            side = "home" if tri == home_tri else "away" if tri == away_tri else None
+            if side is None:
+                continue
+            for stat in team.get("statistics") or []:
+                key = wanted.get(stat.get("name", ""))
+                if key:
+                    out[side][key] = stat.get("displayValue", "")
+    except Exception as exc:
+        print(f"[live_games] team stats parse error: {exc}")
+    return out
+
+
 def _derive_possession(plays: List[Dict], home_tri: str, away_tri: str) -> str:
     """Best-effort current possession tricode from the latest meaningful play."""
     for play in reversed(plays):
@@ -957,6 +1030,7 @@ def get_playbyplay(game_id: str) -> Dict:
 
     on_court = _on_court_from_subs(raw_plays, athlete_names, starters,
                                    team_of_athlete, home_tri, away_tri)
+    on_court = _apply_box_lines(on_court, _box_lines(data))
     possession = _derive_possession(plays, home_tri, away_tri)
 
     return {
@@ -968,6 +1042,7 @@ def get_playbyplay(game_id: str) -> Dict:
         "starters": starters,
         "onCourt": on_court,
         "possession": possession,
+        "teamStats": _team_box_stats(data, home_tri, away_tri),
     }
 
 

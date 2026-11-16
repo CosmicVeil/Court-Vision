@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
  * When `active` is false, always returns null.
  */
 const CALLOUT_MS = 3500;
-const KEY_CATEGORIES = new Set(['three', 'dunk', 'steal', 'block']);
+const KEY_CATEGORIES = new Set(['three', 'dunk', 'steal', 'block', 'score']);
 
 export function useCallout(plays = [], teams = {}, active = false) {
   const [callout, setCallout] = useState(null);
