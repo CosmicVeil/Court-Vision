@@ -24,13 +24,13 @@ import numpy as np
 import pandas as pd
 
 from app.ml.game_context_features import ABSENCE_FEATURES, TEAM_GAME_COLUMNS, add_context
-from app.ml.game_features import FEATURE_COLUMNS, ID_COLUMNS, MIN_PRIOR_GAMES, PLAYER_FEATURE_COLUMNS
+from app.ml.game_features import FEATURE_COLUMNS, ID_COLUMNS, MIN_PRIOR_GAMES, PLAYER_FEATURE_COLUMNS, PRESEASON
 from app.services.live_games import TEAM_IDS
 
 # Columns of player_game_stats needed to rebuild the view's rolling features.
 HISTORY_COLUMNS = [
     "game_id", "espn_player_id", "nba_player_id", "player_name", "position", "team",
-    "game_date", "season", "starter", "did_not_play", "minutes",
+    "game_date", "season", "season_type", "starter", "did_not_play", "minutes",
     "pts", "reb", "ast", "stl", "blk", "tov", "fg3m", "fga", "fta",
 ]
 # A player counts as on his team's active roster only if he played within this many days.
@@ -68,17 +68,20 @@ def _played(history: Iterable[Dict], before: date) -> pd.DataFrame:
 def player_form(history: Iterable[Dict], slate_date: date, season: int) -> pd.DataFrame:
     """One row per player: the view's rolling features as they stand before `slate_date`.
 
-    Matches player_game_features: last-5/10 means over the latest played games, season
-    averages over this season's played games, rest days since the latest game, and
-    games_before counting every archived game played (all seasons and season types).
+    Matches player_game_features: last-5/10 means over the latest played non-preseason games,
+    season averages over this season's played non-preseason games, rest days since the latest
+    game, and games_before counting every archived game played (all seasons and season types).
+    Team, rotation and last_played still see preseason games: they decide who is on the roster.
     """
     played = _played(history, slate_date)
     if played.empty:
         return pd.DataFrame(columns=["espn_player_id", "nba_player_id", "player_name", "position",
                                      "team", "last_played", "in_rotation", *PLAYER_FEATURE_COLUMNS])
     by_player = played.groupby("espn_player_id", sort=False)
-    last10 = by_player.tail(10).groupby("espn_player_id")
-    last5 = by_player.tail(5).groupby("espn_player_id")
+    # Preseason games are left out of form, as in the view's form windows.
+    counted = played[played["season_type"] != PRESEASON].groupby("espn_player_id", sort=False)
+    last10 = counted.tail(10).groupby("espn_player_id")
+    last5 = counted.tail(5).groupby("espn_player_id")
     latest = by_player.tail(1).set_index("espn_player_id")
 
     form = pd.DataFrame(index=latest.index)
@@ -102,7 +105,8 @@ def player_form(history: Iterable[Dict], slate_date: date, season: int) -> pd.Da
         form[f"{stat}_last10"] = last10[stat].mean()
     # SQL AVG skips NULLs, and so does mean(); a missing starter flag is left out, not counted 0.
     form["starter_rate_last10"] = last10["starter"].apply(lambda values: values.map({True: 1.0, False: 0.0}).mean())
-    this_season = played[played["season"] == season].groupby("espn_player_id")
+    this_season = played[(played["season"] == season)
+                         & (played["season_type"] != PRESEASON)].groupby("espn_player_id")
     for stat in _SEASON:
         form[f"{stat}_season_avg"] = this_season[stat].mean()
     return form.reset_index()

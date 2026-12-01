@@ -216,7 +216,7 @@ From `backend/`:
 
 # Evaluate, train, and cache the per-game model; DATABASE_URL is required
 .venv/bin/python scripts/evaluate_game_model.py
-.venv/bin/python scripts/train_game_model.py --arch xgboost
+.venv/bin/python scripts/train_game_model.py --arch hybrid
 .venv/bin/python scripts/generate_game_predictions_cache.py
 ```
 
