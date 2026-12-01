@@ -190,7 +190,7 @@ before tip-off. When serving, the same numbers come from ESPN's injury report
 |---|---|
 | `app/ml/game_features.py` | Feature and target columns; loads the view, team box scores and box-score appearances into one DataFrame. |
 | `app/ml/game_context_features.py` | Team context computed in pandas: the team's offence and the opponent's defence over their previous 10 games, and the usual minutes of players sitting out. |
-| `app/ml/game_architectures.py` | Registry of architectures: `xgboost`, `random_forest`. |
+| `app/ml/game_architectures.py` | Registry of architectures: `hybrid` (default), `xgboost`, `xgboost_residual`, `random_forest`. |
 | `app/ml/game_model.py` | `GameStatModel`: fit, predict, save and load, the same for every architecture. |
 | `app/ml/game_model_evaluation.py` | Walk-forward evaluation by game date. |
 | `app/ml/game_upcoming.py` | Feature rows for games not played yet (see below). |
@@ -198,7 +198,10 @@ before tip-off. When serving, the same numbers come from ESPN's injury report
 | `app/api/routes/game_predictions.py` | `/api/game-predictions` and `/api/game-recommendations`. |
 
 To switch architecture, pass `--arch` to either script or set `GAME_MODEL_ARCHITECTURE`
-(default `xgboost`). To add one, write a factory in `game_architectures.py` that returns
+(default `hybrid`). `xgboost_residual` predicts the change from the player's last-10 average,
+with recent form measured against his own season average, so high scorers are not pulled
+towards the league mean. `hybrid` trains both boosters and takes pts, stl, blk and fg3m from
+`xgboost_residual` and the other stats from `xgboost`, whichever was better in walk-forward evaluation. To add one, write a factory in `game_architectures.py` that returns
 an unfitted estimator with scikit-learn's `fit(X, y)` / `predict(X)` and decorate it with
 `@register("name")`. The scripts and the evaluation pick it up by name.
 

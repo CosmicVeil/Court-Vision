@@ -43,7 +43,7 @@ Backend (run from `backend/`, always with the venv Python):
 .venv/bin/python scripts/evaluate_model.py --fast          # walk-forward MAE report
 .venv/bin/python scripts/retrain_nba_ai.py                 # retrain from cached data
 .venv/bin/python scripts/evaluate_game_model.py            # per-game model: compare architectures (needs DATABASE_URL)
-.venv/bin/python scripts/train_game_model.py --arch xgboost  # train + save the per-game model
+.venv/bin/python scripts/train_game_model.py --arch hybrid  # train + save the per-game model
 .venv/bin/python scripts/generate_game_predictions_cache.py  # predict next slate -> game_predictions_cache.json
 .venv/bin/python scripts/generate_predictions_cache.py     # rebuild predictions_cache.json after retraining
 ```
