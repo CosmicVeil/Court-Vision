@@ -17,7 +17,7 @@ MODEL_EVALUATION_REPORT_FILE = "model_evaluation_report.json"
 # Per-game stat model (app/ml/game_model.py): one saved file per architecture.
 GAME_MODEL_FILE_TEMPLATE = "nba_game_model_{architecture}.pkl"
 GAME_MODEL_ARCHITECTURE_ENV = "GAME_MODEL_ARCHITECTURE"
-DEFAULT_GAME_MODEL_ARCHITECTURE = "xgboost"
+DEFAULT_GAME_MODEL_ARCHITECTURE = "hybrid"
 GAME_MODEL_EVALUATION_REPORT_FILE = "game_model_evaluation_report.json"
 # Next slate's per-game predictions, written daily by scripts/generate_game_predictions_cache.py.
 GAME_PREDICTIONS_CACHE_FILE = "game_predictions_cache.json"

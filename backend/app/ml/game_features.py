@@ -98,8 +98,9 @@ def league_rows(rows: Iterable[Dict]) -> list:
 def load_training_frame(conn=None) -> pd.DataFrame:
     """Load every archived regular-season and postseason player-game.
 
-    Preseason and All-Star games are not predicted, but they still count towards the
-    player's rolling averages, because the view computes those before the filters apply.
+    Preseason and All-Star games are not predicted. All-Star games still count towards the
+    player's rolling averages, because the view computes those before the filters apply;
+    preseason games do not (the view keeps them out of its form windows).
     """
     own_connection = conn is None
     if own_connection:

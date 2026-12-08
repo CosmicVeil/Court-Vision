@@ -671,6 +671,15 @@ class PlayerBioTests(unittest.TestCase):
         with patch.object(game_archive.requests, "get", return_value=response), self.assertRaises(RuntimeError):
             game_archive._fetch_player_bio(1)
 
+    def test_view_form_windows_leave_out_preseason(self):
+        schema = " ".join(game_archive.SCHEMA.split())
+        self.assertIn("form AS (PARTITION BY espn_player_id, season_type = 1 ORDER BY game_date, game_id)", schema)
+        self.assertIn("last5 AS (form ROWS BETWEEN 5 PRECEDING AND 1 PRECEDING)", schema)
+        self.assertIn("last10 AS (form ROWS BETWEEN 10 PRECEDING AND 1 PRECEDING)", schema)
+        self.assertIn("season_to_date AS (PARTITION BY espn_player_id, season, season_type = 1", schema)
+        # Rest and games_before keep the window over every played game.
+        self.assertIn("w AS (PARTITION BY espn_player_id ORDER BY game_date, game_id)", schema)
+
     def test_schema_includes_player_bios(self):
         schema = " ".join(game_archive.SCHEMA.split())
         self.assertIn("CREATE TABLE IF NOT EXISTS player_bios", schema)

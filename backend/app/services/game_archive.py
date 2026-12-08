@@ -147,6 +147,9 @@ CREATE TABLE IF NOT EXISTS player_bios (
 
 -- One row per player-game that was actually played, with context known *before* tip-off.
 -- Rolling windows end at the previous game, so they never include the game being predicted.
+-- Form windows (last 5/10, season to date) are split by preseason vs everything else, so a
+-- regular-season game's form never averages in preseason games (short minutes, auditions).
+-- Rest and games_before still count preseason: it is real travel, fatigue and experience.
 DROP VIEW IF EXISTS player_game_features;
 CREATE VIEW player_game_features AS
 WITH played AS (
@@ -176,9 +179,10 @@ SELECT
 FROM played
 WINDOW
     w              AS (PARTITION BY espn_player_id ORDER BY game_date, game_id),
-    last5          AS (w ROWS BETWEEN 5 PRECEDING AND 1 PRECEDING),
-    last10         AS (w ROWS BETWEEN 10 PRECEDING AND 1 PRECEDING),
-    season_to_date AS (PARTITION BY espn_player_id, season ORDER BY game_date, game_id
+    form           AS (PARTITION BY espn_player_id, season_type = 1 ORDER BY game_date, game_id),
+    last5          AS (form ROWS BETWEEN 5 PRECEDING AND 1 PRECEDING),
+    last10         AS (form ROWS BETWEEN 10 PRECEDING AND 1 PRECEDING),
+    season_to_date AS (PARTITION BY espn_player_id, season, season_type = 1 ORDER BY game_date, game_id
                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING);
 """
 
