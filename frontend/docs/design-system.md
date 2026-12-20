@@ -94,15 +94,23 @@ Scroll reveals alone are not enough: pages should also respond to the pointer an
 
 ## 8. Site shell (`src/components/AppShell.jsx`, `SiteHeader.jsx`)
 
-Every route renders inside one **layout route** in `App.jsx`: `<Route element={<AppShell />}>` wraps all pages, and `AppShell` draws the shared header followed by `<Outlet />`, where React Router places the matched page. Pages do not draw their own header or a "← HOME" link. Links that go up one level, such as "← ALL GAMES" on a game page, stay.
+Every route renders inside one **layout route** in `App.jsx`: `<Route element={<AppShell />}>` wraps all pages, and `AppShell` draws a skip link, the shared header and `<Outlet />`, where React Router places the matched page. Every page has exactly one `<main>`: `App.jsx` wraps the pages that don't draw their own, so a new page goes in that group unless it renders `<main>` itself. Pages do not draw their own header or a "← HOME" link. Links that go up one level, such as "← ALL GAMES" on a game page, stay.
 
 - **Links** come from `NAV_LINKS` in `src/utils/siteNav.js`, rendered with `NavLink`, so the current page gets `aria-current="page"`. The CSS styles that attribute, not a class. A nested route such as `/games/:id` keeps its parent link marked.
-- **The header stays mounted across routes**, so anything it reads once goes stale. It re-reads the login state from `localStorage` whenever the path changes; login and logout always navigate, so this is enough without a shared auth store. A route change also closes the menu and the account dropdown.
+- **The header stays mounted across routes**, so anything it reads once goes stale. The login state comes from `useSession` (`src/hooks/useSession.js`), a subscription to `localStorage` changes in this tab and others, so the header and Home switch together on login, logout, expiry and changes in another tab. When a server response ends a session, call `expireSession(token)` with the token the request used, never `clearAuth()`. Before applying a successful answer to the signed-in user, ask `isCurrentSession(token)`: someone else may have signed in while it was loading. A route change also closes the menu and the account dropdown.
 - **Solid on scroll** without a scroll listener: a hidden 80px sentinel at the top of the document is watched by an `IntersectionObserver`, and the header gets `.scrolled` once it leaves the viewport.
 - **Below 1100px** the link row (which needs about 1080px) is replaced by a menu button: a disclosure (`aria-expanded`, `aria-controls="site-menu"`) that opens the same links as a panel. Escape or a click outside closes it. Below 768px the header padding shrinks.
 - **Login and SignUp** show the header too, so people can leave the form.
-- **Account dropdown** stays mounted and toggles `.open` with the phone menu's fade/slide motion and brand timing tokens; it is inert when closed. Logout clears local auth immediately while the server request finishes in the background, preserving the closing panel's content and fading in the default avatar. Reduced motion disables both transitions.
+- **Account dropdown** stays mounted and toggles `.open` with the phone menu's fade/slide motion and brand timing tokens; it is inert when closed. Logout clears local auth immediately while the server request finishes in the background, preserving the closing panel's content and fading in the default avatar. While open, the panel follows the session, so another tab's account switch or logout shows at once. Reduced motion disables both transitions.
 - Header styles live in `src/components/SiteHeader.css` (moved out of `Home.css`).
+
+## 9. Home modules (`src/pages/Home.jsx`, `src/components/Home*.jsx`)
+
+- **Two tops, one page.** Signed-out visitors get the cinematic intro (`HomeIntro`); signed-in users get a compact top (`HomeTop`) and the intro is never mounted. `Home` subscribes with `useSession` and keys its content by account (`accountKey`), so logging out or switching accounts on `/` swaps the whole page and starts at the top, while a scoring change or a new token does not.
+- **One shell.** Every section renders through `HomeModule` (title, lead, "All ..." link, body). Classes are `hm-` prefixed and live in `HomeModule.css`. Use `quiet` for a section set off by a top border.
+- **Columns follow the module's width** (container queries): 1, 2 from 520px, 4 from 1000px. At most four items, three when there is one column.
+- **Empty, stale and failed states** use `ModuleNote`: one sentence and one action, left aligned. A failed request is never shown as an empty one.
+- **Order.** Only favourites, next-game projections and season leaders move, by the rule in `src/utils/homeModules.js`: distinct days opened in the last 14, with a lead of at least 3. A module doesn't know its rank, and the order is settled before the first paint.
 
 ## Phase 1 scope: Live Games (`/games`)
 

@@ -72,6 +72,7 @@ test("Privacy page documents localStorage keys and distinguishes logout from cle
   const favorites = readFrontend("src/utils/favorites.js");
   assert.match(page, /localStorage/);
   assert.match(page, /isn't a cookie/i);
+  assert.ok(page.includes("<code>courtvision-home</code>") && readFrontend("src/utils/homeModules.js").includes("'courtvision-home'"));
   for (const key of ["authToken", "user", "nba_favorites"]) {
     assert.ok(page.includes(`<code>${key}</code>`));
     assert.ok((key === "nba_favorites" ? favorites : auth).includes(`'${key}'`));
@@ -111,7 +112,7 @@ test("Privacy page uses the Contact theme with readable prose and narrow-screen 
   // PageHero renders the cv-section-badge eyebrow, the h1 with its ember accent, and the lead.
   assert.match(page, /<PageHero\s+eyebrow="PRIVACY & COOKIES"\s+title="Privacy &"\s+accent="Cookies"/);
   assert.match(page, /lead="The short version: no ads, one analytics tool/);
-  assert.match(page, /Last updated: November 21, 2026/);
+  assert.match(page, /Last updated: December 20, 2026/);
   assert.match(page, /privacy-ambient-one/);
   assert.match(page, /privacy-ambient-two/);
   assert.match(page, /<footer className="privacy-footer"[^>]*>/);

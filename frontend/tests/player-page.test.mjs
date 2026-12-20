@@ -515,7 +515,8 @@ test('every page that opened the popout now navigates to the player page', () =>
 test('home cards hand their NBA id, never the ESPN id, to the player link', () => {
   const preview = readFrontend('src/components/NextGamePreview.jsx');
   assert.match(preview, /onOpen=\{\(\) => onPlayerClick\(\{ id: player\.id, name: player\.name, team: player\.team, position: player\.position \}\)\}/);
-  const home = readFrontend('src/pages/Home.jsx');
-  assert.match(home, /onPlayerClick\(\{ id: player\.id, name: player\.name, team: player\.team, position: player\.position \}\)/);
+  const games = readFrontend('src/components/HomeGames.jsx');
+  // /api/stats/top-pra calls the NBA id player_id.
+  assert.match(games, /onPlayerClick\(\{ id: player\.player_id, name: player\.name, team: player\.team, position: player\.position \}\)/);
   assert.equal(playerPath({ id: undefined, name: 'Test Player', espn_id: 99 }), '/players/by-name/Test%20Player');
 });

@@ -6,7 +6,7 @@ import { Link, useParams } from 'react-router-dom';
 import TiltCard from '../components/TiltCard';
 import { FPTS_TITLE, getFantasyComparison } from '../utils/fantasy';
 import { playerPath } from '../utils/playerPage';
-import { authHeaders, clearAuth } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken } from '../utils/auth';
 import { enterDelay } from '../utils/scrollReveal';
 import './Recommendations.css';
 
@@ -27,6 +27,7 @@ const RecommendationChart = () => {
         // Switching stat (e.g. back/forward) starts a new fetch; ignore any answer for the old stat.
         let cancelled = false;
         const fetchRecommendations = async () => {
+            const token = getAuthToken();
             try {
                 setLoading(true);
                 setNeedsAuth(false);
@@ -38,7 +39,7 @@ const RecommendationChart = () => {
                 if (cancelled) return;
                 if (response.status === 401) {
                     // Signed out or token expired: drop any stale token and prompt to sign in.
-                    clearAuth();
+                    expireSession(token);
                     setNeedsAuth(true);
                     setError(null);
                     return;

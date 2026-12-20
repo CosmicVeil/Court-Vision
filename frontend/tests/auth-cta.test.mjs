@@ -4,7 +4,9 @@ import { readSource as read } from './helpers.mjs';
 
 test('signed-in homepage keeps analysis without account CTA', () => {
   const source = read('Home.jsx');
-  assert.match(source, /useState\(\(\) => isAuthenticated\(\)\)/);
+  // Subscribed, never kept in state: logging out on "/" doesn't remount Home.
+  assert.match(source, /const \{ isLoggedIn, accountKey \} = useSession\(\);/);
+  assert.doesNotMatch(source, /isAuthenticated/);
   // One closing section: START ANALYZING is unconditional, only the account link is gated.
   const actions = source.match(/<div className="home-cta-actions"[\s\S]*?\n\s*<\/div>/)?.[0] || '';
   const gated = actions.match(/\{!isLoggedIn && \([\s\S]*?\)\}/)?.[0] || '';

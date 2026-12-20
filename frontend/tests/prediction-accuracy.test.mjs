@@ -43,10 +43,10 @@ test('nothing is advertised without a good snapshot', () => {
 });
 
 test('home shows the accuracy strip only when there are highlights', () => {
-  const home = readSource('Home.jsx');
+  const home = readSource('HomeReportCard.jsx');
   assert.match(home, /fetch\(buildApiUrl\('predictions\/accuracy'\)\)/);
   assert.match(home, /if \(!highlights\) return null;/);
-  assert.match(home, /<ModelAccuracy \/>/);
+  assert.match(readSource('Home.jsx'), /<HomeReportCard /);
   const css = readSource('Home.css');
   assert.match(css, /\.model-accuracy \{/);
   assert.match(home, /\{highlights\.bestCalls\.length > 0 && \(/);

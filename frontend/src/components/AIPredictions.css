@@ -16,8 +16,19 @@
 .ai-stat-tabs {
   width: max-content;
   max-width: 100%;
-  margin: 0 auto 36px;
+  margin: 0 0 16px;
   overflow-x: auto;
+}
+
+.ai-stat-tabs .pm-tab { min-height: 44px; }
+
+/* Too narrow for one row: wrap, so no tab is hidden off-screen. The sliding indicator only moves
+   sideways, so the active tab draws its own underline. */
+@container (max-width: 880px) {
+  .ai-stat-tabs.pm-toggle { width: auto; flex-wrap: wrap; gap: 0 8px; }
+  .ai-stat-tabs .pm-tab { padding: 8px 10px; border-bottom: 3px solid transparent; font-size: 14px; }
+  .ai-stat-tabs .pm-tab.active { border-bottom-color: var(--color-ember-orange); }
+  .ai-stat-tabs [data-slot="pill-indicator"] { display: none; }
 }
 
 /* The cards are PlayerCard now (PlayerCard.css). These class names are also rendered by other
@@ -75,17 +86,4 @@
 .stat-value.negative {
   color: var(--negative);
   text-shadow: none;
-}
-
-/* Loading & Empty States */
-.ai-predictions-container .loading,
-.ai-predictions-container .error,
-.ai-predictions-container .no-data {
-  text-align: center;
-  padding: 60px 20px;
-  color: var(--color-stone, var(--text-secondary));
-  font-family: var(--font-mono, monospace);
-  font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
 }

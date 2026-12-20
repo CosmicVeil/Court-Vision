@@ -16,7 +16,7 @@ test('weekly PRA payload helpers and name matching', () => {
 });
 
 test('home renders only a real weekly PRA player with game stats', () => {
-  const source = fs.readFileSync(new URL('../src/pages/Home.jsx', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../src/components/HomeGames.jsx', import.meta.url), 'utf8');
   assert.match(source, /\{praPlayer && <PRACard/);
   assert.doesNotMatch(source, /pra\.name/);
   for (const field of ['pts', 'reb', 'ast', 'pra', 'opponent', 'is_live']) {

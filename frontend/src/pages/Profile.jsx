@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PageHero from '../components/PageHero';
 import { API_ENDPOINTS, buildApiUrl } from '../config/api';
-import { clearAuth, getUser, isAuthenticated, setScoring } from '../utils/auth';
+import useSession from '../hooks/useSession';
+import { expireSession, getAccountKey, getAuthToken, isCurrentSession, setScoring } from '../utils/auth';
 import { SCORING_STATS, scoringFormula } from '../utils/fantasy';
 import { enterDelay } from '../utils/scrollReveal';
 import './Profile.css';
@@ -12,10 +13,30 @@ import AppearancePreferences from '../components/AppearancePreferences';
 // saved to the account (PUT /api/profile/scoring) and mirrored onto the stored user, which is
 // where main.jsx reads it to send with every API request.
 function Profile() {
-  // State, not a per-render read: a 401 below signs the visitor out and must re-render the page.
-  const [signedIn, setSignedIn] = useState(isAuthenticated);
+  const { isLoggedIn, user, accountKey } = useSession();
   const [expired, setExpired] = useState(false);
-  const user = getUser();
+
+  if (!isLoggedIn) {
+    return (
+      <main className="profile-page">
+        <div className="profile-shell">
+          <PageHero eyebrow="PROFILE" title="Your" accent="profile" lead={expired ? 'Your session expired. Log in again to see your scoring.'
+            : 'Sign in to choose how fantasy points are scored.'} />
+          <AppearancePreferences />
+          <section className="profile-card profile-signin" data-enter style={enterDelay(1)}>
+            <p>Your fantasy scoring is saved to your account, so it follows you to every device.</p>
+            <Link to="/login" state={{ from: '/profile' }} className="profile-button">Log in</Link>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  // Keyed by account: one person's weights or typed password must not carry over to the next.
+  return <AccountSettings key={accountKey} user={user} onExpired={() => setExpired(true)} />;
+}
+
+function AccountSettings({ user, onExpired }) {
   const [presets, setPresets] = useState([]);
   const [choice, setChoice] = useState('fanduel');
   const [weights, setWeights] = useState({});
@@ -27,23 +48,26 @@ function Profile() {
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteStatus, setDeleteStatus] = useState({ kind: 'idle', message: '' });
 
-  // isAuthenticated() only sees a token in localStorage, not whether the server still accepts it
-  // (tokens expire after 24 hours). On 401, drop the stale token and show the sign-in prompt.
-  const endSession = () => {
-    clearAuth();
-    setExpired(true);
-    setSignedIn(false);
+  // A stored token may no longer be accepted by the server (tokens expire after 24 hours). On 401, drop
+  // the token that request used, which shows the sign-in prompt, unless there has been a new login
+  // since. Also called for a successful answer that no longer belongs to the current session, which
+  // must not be applied to it.
+  const endSession = (token, report = setStatus) => {
+    if (expireSession(token)) onExpired();
+    else report({ kind: 'error', message: 'Your sign-in changed. Please try again.' });
   };
 
   useEffect(() => {
-    if (!signedIn) return;
     const controller = new AbortController();
     (async () => {
+      const token = getAuthToken();
       try {
         const response = await fetch(buildApiUrl('profile/scoring'), { signal: controller.signal });
-        if (response.status === 401) return endSession();
+        if (controller.signal.aborted) return;
+        if (response.status === 401) return endSession(token);
         if (!response.ok) throw new Error(`Status ${response.status}`);
         const data = await response.json();
+        if (!isCurrentSession(token)) return endSession(token);
         setPresets(data.presets || []);
         setChoice(data.scoring.preset);
         setWeights(data.scoring.weights);
@@ -54,7 +78,9 @@ function Profile() {
       }
     })();
     return () => controller.abort();
-  }, [signedIn]);
+    // Once per account: AccountSettings is keyed by it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const choosePreset = (preset) => {
     setChoice(preset.id);
@@ -78,6 +104,7 @@ function Profile() {
     && SCORING_STATS.some(({ key }) => weights[key] === '' || !Number.isFinite(Number(weights[key])));
 
   const save = async () => {
+    const token = getAuthToken();
     setStatus({ kind: 'saving', message: 'Saving…' });
     const body = choice === 'custom'
       ? { preset: 'custom', weights: Object.fromEntries(SCORING_STATS.map(({ key }) => [key, Number(weights[key])])) }
@@ -88,13 +115,16 @@ function Profile() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (response.status === 401) return endSession();
+      if (response.status === 401) return endSession(token);
       // A proxy error page (HTML 502) is not JSON; fall back to the generic message below.
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not save your settings.');
-      setScoring(data.scoring);
+      if (!isCurrentSession(token)) return endSession(token);
+      const stored = setScoring(data.scoring);
       setWeights(data.scoring.weights);
-      setStatus({ kind: 'saved', message: `Saved. Fantasy points now use ${data.scoring.label} scoring.` });
+      setStatus(stored
+        ? { kind: 'saved', message: `Saved. Fantasy points now use ${data.scoring.label} scoring.` }
+        : { kind: 'error', message: "Saved to your account, but this browser couldn't store it, so pages here may still use your previous scoring." });
     } catch (err) {
       setStatus({ kind: 'error', message: err.message || 'Could not save your settings.' });
     }
@@ -108,6 +138,8 @@ function Profile() {
 
   const deleteAccount = async (event) => {
     event.preventDefault();
+    const token = getAuthToken();
+    const account = getAccountKey();
     setDeleteStatus({ kind: 'saving', message: 'Deleting…' });
     try {
       const response = await fetch(API_ENDPOINTS.deleteAccount, {
@@ -115,31 +147,18 @@ function Profile() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: deletePassword }),
       });
-      if (response.status === 401) return endSession();
+      if (response.status === 401) return endSession(token, setDeleteStatus);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not delete your account.');
-      clearAuth();
+      // Someone else signed in (or this person signed out) while deleting: leave them as they are.
+      if (getAccountKey() !== account) return;
+      // Deleting an account ends all its sign-ins, so a newer token of the same person goes too.
+      expireSession(getAuthToken());
       navigate('/', { replace: true });
     } catch (err) {
       setDeleteStatus({ kind: 'error', message: err.message || 'Could not delete your account.' });
     }
   };
-
-  if (!signedIn) {
-    return (
-      <main className="profile-page">
-        <div className="profile-shell">
-          <PageHero eyebrow="PROFILE" title="Your" accent="profile" lead={expired ? 'Your session expired. Log in again to see your scoring.'
-            : 'Sign in to choose how fantasy points are scored.'} />
-          <AppearancePreferences />
-          <section className="profile-card profile-signin" data-enter style={enterDelay(1)}>
-            <p>Your fantasy scoring is saved to your account, so it follows you to every device.</p>
-            <Link to="/login" state={{ from: '/profile' }} className="profile-button">Log in</Link>
-          </section>
-        </div>
-      </main>
-    );
-  }
 
   return (
     <main className="profile-page">
