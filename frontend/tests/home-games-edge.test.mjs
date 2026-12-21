@@ -4,8 +4,6 @@ import {
   getFavouriteTeams, getGameCard, getHomeFavourite, getTodaySummary, loadHomeGames, selectHomeGames,
 } from '../src/utils/homeGames.js';
 import { loadFrontendModule, renderComponent } from './render-helpers.mjs';
-import { storageFor } from './home-client-helpers.mjs';
-import { addFavorite, getFavorites } from '../src/utils/favorites.js';
 
 const { default: HomeFavourites } = loadFrontendModule('src/components/HomeFavourites.jsx');
 const { default: HomeGames } = loadFrontendModule('src/components/HomeGames.jsx');
@@ -80,19 +78,12 @@ test('roster IDs match in both directions and duplicates yield just one current 
 test('favourites distinguish a pending or failed slate from a loaded day off', () => {
   assert.doesNotMatch(renderFavourites(null), /No game today/);
   assert.match(renderFavourites([]), /No game today/);
-  assert.match(renderFavourites([]), /Averages when you saved this player/);
 });
 
 test('duplicate saved IDs do not crowd a fourth distinct favourite out of Home', () => {
   const players = [7, '7', 8, 9, 10].map(id => ({ ...favourite, id, name: 'Player ' + id }));
   const html = renderFavourites([], players);
   assert.deepEqual([...html.matchAll(/href="\/players\/(\d+)"/g)].map(m => m[1]), ['7', '8', '9', '10']);
-});
-
-test('saving an existing favourite with a numeric ID cannot create a duplicate for Home', t => {
-  storageFor(t, { nba_favorites: JSON.stringify([favourite]) });
-  addFavorite({ ...favourite, id: 7 });
-  assert.deepEqual(getFavorites().map(player => String(player.id)), ['7']);
 });
 
 test('an arena that is not text is left out instead of crashing the card', () => {

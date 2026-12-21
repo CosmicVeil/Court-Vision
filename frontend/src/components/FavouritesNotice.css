@@ -1,0 +1,45 @@
+/* Bottom left, clear of BackToTop (bottom right). */
+.fav-notices {
+  position: fixed;
+  left: calc(var(--gutter) + env(safe-area-inset-left));
+  bottom: calc(var(--space) * 5 + env(safe-area-inset-bottom));
+  z-index: 70;
+  display: grid;
+  gap: 12px;
+  width: min(24rem, calc(100vw - var(--gutter) * 2));
+  pointer-events: none;
+}
+
+.fav-notice {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--color-ember-orange) 35%, transparent);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  pointer-events: auto;
+}
+
+.fav-notice p { margin: 0; }
+
+.fav-notice-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.fav-notice button {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--color-ember-orange) 50%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fav-notice button.is-primary { background: var(--color-ember-orange); color: #14100e; }
+.fav-notice button:disabled { opacity: .6; cursor: default; }
+.fav-notice button:focus-visible { outline: 2px solid var(--color-ember-orange); outline-offset: 3px; }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act, createElement as h, Profiler } from 'react';
-import { client, router, storageFor } from './home-client-helpers.mjs';
+import { client, replySaved, router, storageFor } from './home-client-helpers.mjs';
 import { loadFrontendModule, renderComponent } from './render-helpers.mjs';
 import { HOME_PREFS_KEY, localDay, setHomePersonalized } from '../src/utils/homeModules.js';
 import { clearAuth, setAuth } from '../src/utils/auth.js';
@@ -12,6 +12,8 @@ const { default: AppShell } = loadFrontendModule('src/components/AppShell.jsx');
 const { default: HomeRanked } = loadFrontendModule('src/components/HomeRanked.jsx');
 const user = { first_name: 'Test', last_name: 'User', email: 'test@example.test' };
 const saved = { id: '7', name: 'Private Favourite', team: 'TOR' };
+const savedRows = [{ player_id: 7, player_name: saved.name, team: 'TOR' }];
+// An old browser list: whoever signs in, it is never shown.
 const initial = { nba_favorites: JSON.stringify([saved]) };
 const habit = () => {
   const now = new Date();
@@ -660,7 +662,7 @@ test('invalid JSON in both storage keys leaves signed-in Home usable with the de
   t.mock.method(console, 'error', () => {});
   const html = renderComponent(Home);
   assert.match(html, /class="hm-top"/);
-  assert.doesNotMatch(html, /id="home-favourites"|because you open it often/);
+  assert.doesNotMatch(html, /because you open it often/);
   assert.match(html, /id="home-next-game".*id="home-leaders"/s);
 });
 
@@ -679,6 +681,7 @@ test('a logout in another tab removes saved players from the open home screen', 
   const storage = storageFor(t, initial);
   setAuth('fake', user);
   const ui = await shell(t, '/', true);
+  await replySaved(ui, savedRows);
   await ui.requests.find(req => req.url === '/api/games/today').reply(schedule);
   assert.ok(ui.byId('home-favourites').textContent.includes(saved.name));
   // Other tabs observe the shared storage after the change, without a router navigation.
@@ -704,6 +707,7 @@ test('login form returns to compact Home and header logout on / clears favourite
   await login.reply({ success: true, user, token: 'fake' });
   assert.equal(storage.getItem('authToken'), 'fake');
   assert.deepEqual(ui.homeCommits[0], ['hm-top']);
+  await replySaved(ui, savedRows);
   await ui.requests.find(req => req.url === '/api/games/today').reply(schedule);
   assert.equal(gameIds(ui)[0], '/games/TOR');
   assert.ok(ui.byId('home-favourites').textContent.includes(saved.name));
@@ -737,6 +741,7 @@ test('same-path navigation after login replaces the guest intro and drops pendin
   assert.equal(ui.role('combobox')[0].value, '');
   assert.equal(ui.container.all(el => el.attrs.class === 'cv-hero-wrapper').length, 0);
   assert.equal(ui.container.all(el => el.attrs.class === 'hm-top').length, 1);
+  await replySaved(ui, savedRows);
   assert.ok(ui.byId('home-favourites').textContent.includes(saved.name));
   assert.deepEqual(ui.scrolls, [{ top: 0, behavior: 'instant' }]);
 });

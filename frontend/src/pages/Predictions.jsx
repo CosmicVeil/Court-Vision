@@ -4,16 +4,18 @@ import LockIcon from '../components/LockIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FilterBar from '../components/FilterBar';
+import { ModuleNote } from '../components/HomeModule';
 import PageHero from '../components/PageHero';
 import Pagination from '../components/Pagination';
 import PlayerCard from '../components/PlayerCard';
 import PlayerHeadshot from '../components/PlayerHeadshot';
 import PredictionModeToggle from '../components/PredictionModeToggle';
+import useFavorites from '../hooks/useFavorites';
 import useFlip from '../hooks/useFlip';
 import useListQuery from '../hooks/useListQuery';
 import ScrollReveal from '../components/ScrollReveal';
 import { PREDICTION_STATS } from '../config/predictionStats';
-import { getFavorites, toggleFavorite } from '../utils/favorites';
+import { loadFavorites, toggleFavorite } from '../utils/favoritesStore';
 import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import { buildApiUrl } from '../config/api';
 import { scrollToIfAbove } from '../utils/scroll';
@@ -155,7 +157,7 @@ const Predictions = () => {
   const [positions, setPositions] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
   const [totalPlayers, setTotalPlayers] = useState(0);
-  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const { ids: favoriteIds, status: favoritesStatus } = useFavorites();
   const [showAuthModal, setShowAuthModal] = useState(false);
   // True when the server returned only the signed-out preview slice.
   const [isPreview, setIsPreview] = useState(!isAuthenticated());
@@ -170,10 +172,6 @@ const Predictions = () => {
     scrollToIfAbove(resultsRef.current);
   };
 
-  useEffect(() => {
-    setFavoriteIds(new Set(getFavorites().map((favorite) => favorite.id)));
-  }, []);
-
   const handleFavoriteToggle = (event, player) => {
     event.stopPropagation();
 
@@ -182,16 +180,7 @@ const Predictions = () => {
       return;
     }
 
-    const isNowFavorite = toggleFavorite(toFavoritePlayer(player));
-    setFavoriteIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-      if (isNowFavorite) {
-        nextIds.add(player.id);
-      } else {
-        nextIds.delete(player.id);
-      }
-      return nextIds;
-    });
+    toggleFavorite(toFavoritePlayer(player));
   };
 
   const handlePlayerClick = (player) => {
@@ -337,6 +326,10 @@ const Predictions = () => {
         ]}
         onClear={clearFilters}
       />
+
+      {favoritesStatus === 'error' && (
+        <ModuleNote onRetry={loadFavorites}>Couldn't load your favourites, so saved players aren't marked.</ModuleNote>
+      )}
 
       <div className="sorting-section" ref={resultsRef}>
         <div className="view-mode-toggle">

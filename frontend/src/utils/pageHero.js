@@ -60,7 +60,7 @@ export function getPredictionsHeroStats({ ready, total, sort, order, page, total
 
 const finite = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
 
-// Favourites are read from localStorage, so `ready` is only false for the first render.
+// `ready` is false until the account's list has loaded, so a failed load never reads as 0 saved.
 export function getFavouritesHeroStats({ ready, favorites = [] } = {}) {
   const scorers = favorites
     .map(player => ({ name: player.name, ppg: finite(player.stats?.ppg_last) }))

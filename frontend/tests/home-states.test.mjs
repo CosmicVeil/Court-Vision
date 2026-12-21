@@ -60,11 +60,12 @@ test('each login state renders its own version, keyed by account so a switch sta
   assert.ok(home.indexOf('<JumpToTopOnChange') < home.indexOf('<HomeContent key'), 'jumps before the new version measures itself');
 });
 
-test('favourites show only when signed in with something saved', () => {
+test('favourites hold their place while the account list loads, and never come from the browser', () => {
   const saved = { nba_favorites: JSON.stringify([{ id: 2544, name: 'Test Player', team: 'LAL', position: 'F' }]) };
-  assert.match(render('/', { ...SIGNED_IN, ...saved }), /id="home-favourites"/);
-  assert.doesNotMatch(render('/', SIGNED_IN), /id="home-favourites"/);
-  assert.doesNotMatch(render('/', saved), /id="home-favourites"/);
+  const signedIn = render('/', { ...SIGNED_IN, ...saved });
+  assert.match(signedIn, /id="home-favourites".*Loading your favourites/s);
+  assert.doesNotMatch(signedIn, /Test Player/);
+  assert.doesNotMatch(render('/', saved), /id="home-favourites"|saved player/);
 });
 
 test('the order comes from this device before the first render, and says why it changed', () => {

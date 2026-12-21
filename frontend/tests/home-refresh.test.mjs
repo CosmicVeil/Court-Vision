@@ -13,7 +13,7 @@ test("Home uses the shared reveal instead of its own observer and classes", () =
   assert.doesNotMatch(css, /\.scroll-reveal|\.revealed\b/);
   assert.match(home, /import ScrollReveal from "\.\.\/components\/ScrollReveal"/);
   // Modules fill in after their own fetches, so the scan reruns as each one reports new content.
-  assert.match(home, /<ScrollReveal scanKey=\{`\$\{games\.status\}:\$\{contentKey\}`\} \/>/);
+  assert.match(home, /<ScrollReveal scanKey=\{`\$\{games\.status\}:\$\{favouritesStatus\}:\$\{contentKey\}`\} \/>/);
   for (const file of ["HomeGames.jsx", "HomeReportCard.jsx"]) assert.match(readSource(file), /onContentChange\(\);/, file);
   assert.match(readSource("HomeRanked.jsx"), /onLoaded=\{onContentChange\}/);
   assert.match(readSource("HomeRanked.jsx"), /onContentChange=\{onContentChange\}/);

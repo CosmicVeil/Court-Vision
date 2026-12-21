@@ -1,4 +1,4 @@
-import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Home.css";
 import HomeExplore from "../components/HomeExplore";
@@ -7,9 +7,9 @@ import { SectionHead } from "../components/HomeModule";
 import HomeRanked from "../components/HomeRanked";
 import HomeTop from "../components/HomeTop";
 import ScrollReveal from "../components/ScrollReveal";
+import useFavorites from "../hooks/useFavorites";
 import useHomeGames from "../hooks/useHomeGames";
 import useSession from "../hooks/useSession";
-import { getFavorites, normalizeFavoritePlayer } from "../utils/favorites";
 import { getTodaySummary } from "../utils/homeGames";
 import { playerPath } from "../utils/playerPage";
 
@@ -28,7 +28,7 @@ function JumpToTopOnChange({ value }) {
 // account-only data from before can't linger.
 function HomeContent({ isLoggedIn, games }) {
   const navigate = useNavigate();
-  const [favourites] = useState(() => (isLoggedIn ? getFavorites().map(normalizeFavoritePlayer) : []));
+  const { favorites: favourites, status: favouritesStatus } = useFavorites();
   // Each module calls this when its content arrives, so ScrollReveal rescans and it animates in.
   const [contentKey, contentChanged] = useReducer(count => count + 1, 0);
 
@@ -53,7 +53,7 @@ function HomeContent({ isLoggedIn, games }) {
         : <HomeIntro onPlayerClick={handlePlayerClick} />}
       <HomeExplore isLoggedIn={isLoggedIn} />
       {/* Games, favourites, next-game projections, season leaders and the report card, in the reader's order. */}
-      <HomeRanked games={games} favourites={favourites} isLoggedIn={isLoggedIn}
+      <HomeRanked games={games} favourites={favourites} favouritesStatus={favouritesStatus} isLoggedIn={isLoggedIn}
         onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
 
       {/* One closing CTA for everyone; only the account link depends on login state. */}
@@ -74,7 +74,7 @@ function HomeContent({ isLoggedIn, games }) {
         </div>
       </section>
 
-      <ScrollReveal scanKey={`${games.status}:${contentKey}`} />
+      <ScrollReveal scanKey={`${games.status}:${favouritesStatus}:${contentKey}`} />
     </>
   );
 }

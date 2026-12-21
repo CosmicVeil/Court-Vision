@@ -134,3 +134,13 @@ export function client(t) {
     byId: id => container.all(el => el.attrs.id === id)[0],
   };
 }
+
+// Answers every waiting request for the account's saved players.
+export async function replySaved(ui, players, status = 200) {
+  const waiting = ui.requests.filter(request => request.url === '/api/players/saved' && !request.method && !request.answered);
+  for (const request of waiting) {
+    request.answered = true;
+    await request.reply({ saved_players: players }, status);
+  }
+  return waiting.length;
+}

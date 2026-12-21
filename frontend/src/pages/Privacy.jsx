@@ -57,7 +57,8 @@ function Privacy() {
             <ul className="privacy-list">
               <li><code>authToken</code> keeps you signed in. It's a random token that stops working after 24 hours.</li>
               <li><code>user</code> holds your account id, name, email and fantasy scoring setting, so we can show your profile.</li>
-              <li><code>nba_favorites</code> is the list of players you've favourited.</li>
+              <li><code>nba_favorites</code> is only there if you favourited players before we moved favourites to accounts. We ask before adding that old list to your account, and remove it from your browser once every player is saved.</li>
+              <li><code>nba_favorites_declined</code> holds the account ids that answered No to that question, so we don't ask them again. It goes when the old list does.</li>
               <li><code>courtvision-theme</code> remembers whether you picked light or dark mode.</li>
               <li><code>courtvision-home</code> remembers which days you opened a few sections, for two weeks, so your home page can show what you use most first. Only dates are saved. You can switch it off or reset it under Customize on the home page.</li>
             </ul>
@@ -75,7 +76,7 @@ function Privacy() {
               <li>Your first name, last name and email, so you can sign in and see your profile.</li>
               <li>Your password, stored only as a salted hash. We never store the password itself.</li>
               <li>When you created your account.</li>
-              <li>The players you save and your fantasy scoring setting, so they're there next time.</li>
+              <li>The players you save (id, name, team, position and when you saved them) and your fantasy scoring setting, so they're there on any device you sign in on.</li>
             </ul>
             <p>
               When you sign in, we store a one-way hash of your sign-in token, not the token itself. It's deleted
@@ -142,8 +143,8 @@ function Privacy() {
               It happens straight away, you're signed out on every device, and it can't be undone.
             </p>
             <p>
-              Your favourites, light/dark choice and home page order live only in your browser, so they stay there until you clear
-              this site's data.
+              Your light/dark choice and home page order live only in your browser, along with any old favourites list you
+              haven't moved to an account, so they stay there until you clear this site's data.
             </p>
           </section>
 

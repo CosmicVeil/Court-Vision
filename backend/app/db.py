@@ -243,7 +243,8 @@ def authenticate_user_from_json() -> Tuple[bool, Optional[Dict], str]:
 
 # ── Saved players ────────────────────────────────────────────────────────────
 
-def get_saved_players(user_id: int) -> list:
+def get_saved_players(user_id: int) -> Optional[list]:
+    """The user's saved players, newest first; None when they couldn't be read (not an empty list)."""
     conn = None
     try:
         conn = get_db()
@@ -253,7 +254,7 @@ def get_saved_players(user_id: int) -> list:
         return [dict(r) for r in rows]
     except Exception as e:
         print(f"Error in get_saved_players: {e}")
-        return []
+        return None
     finally:
         if conn:
             conn.close()

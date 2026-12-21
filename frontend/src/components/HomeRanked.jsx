@@ -64,7 +64,7 @@ const glide = (element, dx, dy) => {
 
 // The one part of Home whose order can change. The order is read from this device before the first
 // render and then only moves when the reader uses the control.
-export default function HomeRanked({ games, favourites, isLoggedIn, onPlayerClick, onContentChange }) {
+export default function HomeRanked({ games, favourites, favouritesStatus = 'ready', isLoggedIn, onPlayerClick, onContentChange }) {
   const [prefs, setPrefs] = useState(() => readHomePrefs());
   const [customizing, setCustomizing] = useState(false);
   const [message, setMessage] = useState({ text: '', failed: false });
@@ -86,7 +86,8 @@ export default function HomeRanked({ games, favourites, isLoggedIn, onPlayerClic
   const layoutRef = useRef(null);
   const listRef = useRef(null);
 
-  const available = RANKED_MODULES.filter(id => id !== 'favourites' || (isLoggedIn && favourites.length > 0));
+  // Hidden only once the list is known to be empty, so the module keeps its place while it loads.
+  const available = RANKED_MODULES.filter(id => id !== 'favourites' || (isLoggedIn && (favouritesStatus !== 'ready' || favourites.length > 0)));
   const order = getHomeOrder(available, prefs);
   // A manual order is the reader's own, so it is never explained by visits.
   const reason = prefs.order ? 'Shown in your order' : reasonFor(getMovedModule(available, order));
@@ -353,7 +354,7 @@ export default function HomeRanked({ games, favourites, isLoggedIn, onPlayerClic
 
   const modules = {
     games: () => <HomeGames key="games" games={games} favourites={favourites} onPlayerClick={onPlayerClick} onContentChange={onContentChange} />,
-    favourites: () => <HomeFavourites key="favourites" favourites={favourites} today={games.today} />,
+    favourites: () => <HomeFavourites key="favourites" favourites={favourites} status={favouritesStatus} today={games.today} />,
     nextGame: () => (
       <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}
         lead="Projected from recent form, rest, opponent and injuries.">
