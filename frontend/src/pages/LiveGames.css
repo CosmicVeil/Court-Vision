@@ -930,13 +930,14 @@
   margin: 0 auto calc(var(--space) * 10);
 }
 
+/* Back link on the left like the player and team pages; the status stays centred over the score. */
 .scoreboard-meta {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
   gap: calc(var(--space) * 3);
 }
+.scoreboard-meta .back-to-home { justify-self: start; }
 
 .scoreboard-status {
   display: inline-flex;
