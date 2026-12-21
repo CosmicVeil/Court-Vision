@@ -2,6 +2,7 @@
  * API Configuration
  * Uses environment variables for flexible deployment
  */
+import { PRODUCTION_API_URL } from './apiUrl';
 
 // Get API URL from environment variable, fallback to localhost for development
 // Vite uses VITE_ prefix for environment variables
@@ -17,8 +18,7 @@ const getApiBaseUrl = () => {
   }
   
   // Production fallback to the active Render backend
-  // Call Render directly by absolute URL instead of proxying /api through the frontend host
-  return 'https://court-vision-zxuj.onrender.com/api';
+  return PRODUCTION_API_URL;
 };
 
 export const API_BASE_URL = getApiBaseUrl();
