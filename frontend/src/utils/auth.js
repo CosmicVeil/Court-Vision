@@ -110,6 +110,12 @@ export const setScoring = (scoring) => {
   return user ? updateUser({ ...user, fantasy_scoring: scoring }) : false;
 };
 
+// The same for the Home section order they chose (null for automatic), so Home knows it before its first paint.
+export const setHomeOrder = (order) => {
+  const user = getUser();
+  return user ? updateUser({ ...user, home_order: order }) : false;
+};
+
 // Signs out on this device whatever the session: explicit logout only. When a server response
 // ends the session (a rejected token, a deleted account), use expireSession.
 export const clearAuth = () => {

@@ -5,6 +5,7 @@ import { API_ENDPOINTS, buildApiUrl } from '../config/api';
 import useSession from '../hooks/useSession';
 import { expireSession, getAccountKey, getAuthToken, isCurrentSession, setScoring } from '../utils/auth';
 import { SCORING_STATS, scoringFormula } from '../utils/fantasy';
+import { forgetHomeAccount } from '../utils/homeModules';
 import { enterDelay } from '../utils/scrollReveal';
 import './Profile.css';
 import AppearancePreferences from '../components/AppearancePreferences';
@@ -150,6 +151,7 @@ function AccountSettings({ user, onExpired }) {
       if (response.status === 401) return endSession(token, setDeleteStatus);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not delete your account.');
+      forgetHomeAccount(account);
       // Someone else signed in (or this person signed out) while deleting: leave them as they are.
       if (getAccountKey() !== account) return;
       // Deleting an account ends all its sign-ins, so a newer token of the same person goes too.
@@ -253,7 +255,7 @@ function AccountSettings({ user, onExpired }) {
           <h2 id="profile-delete-title">Delete account</h2>
           <p className="profile-note">
             Permanently deletes your account: your name, email and password, the players you've saved, your fantasy
-            scoring setting and every sign-in. This can't be undone.
+            scoring setting, your home page order and every sign-in. This can't be undone.
           </p>
           {confirmingDelete ? (
             <form className="profile-delete-confirm" onSubmit={deleteAccount}>

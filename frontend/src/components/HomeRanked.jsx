@@ -5,10 +5,12 @@ import HomeGames from './HomeGames';
 import HomeModule from './HomeModule';
 import HomeReportCard from './HomeReportCard';
 import NextGamePreview from './NextGamePreview';
+import { buildApiUrl } from '../config/api';
+import { expireSession, getAuthToken, isCurrentSession, setHomeOrder as storeAccountOrder } from '../utils/auth';
 import { getFlipMoves } from '../utils/flip';
 import {
-  RANKED_MODULES, areHomePrefsSaved, getHomeOrder, getMovedModule, getUnsavedChoice, placeModule, readHomePrefs, resetHomeHistory,
-  setHomeOrder, setHomePersonalized,
+  RANKED_MODULES, areHomePrefsSaved, getAccountOrder, getHomeOrder, getMovedModule, getUnsavedChoice, placeModule, readHomePrefs,
+  resetHomeHistory, setHomeOrder, setHomePersonalized,
 } from '../utils/homeModules';
 
 const TITLES = {
@@ -169,6 +171,32 @@ export default function HomeRanked({ games, favourites, favouritesStatus = 'read
     const ok = areHomePrefsSaved();
     setMessage({ failed: !ok, text: ok ? done + saved : `${done}${unsaved} Your browser wouldn't save this, so it lasts until you close or reload the site.` });
   };
+  // Signed in, a chosen order lives on the account. The page changes straight away; if the server refuses,
+  // the stored copy and the page go back to `previous`. Only the newest request may roll back, and never
+  // onto a session that has changed since.
+  const saveTurn = useRef(0);
+  const saveToAccount = async (order, previous) => {
+    const turn = saveTurn.current += 1;
+    const token = getAuthToken();
+    try {
+      const response = await fetch(buildApiUrl('profile/home-order'), {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }),
+      });
+      if (response.status === 401) {
+        expireSession(token);
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.success) throw new Error('Not saved');
+    } catch {
+      if (turn !== saveTurn.current || !isCurrentSession(token)) return;
+      storeAccountOrder(previous);
+      setPrefs(readHomePrefs());
+      setMessage({ failed: true, text: order
+        ? "Your order couldn't be saved to your account, so it's back as it was."
+        : "Your account's order couldn't be cleared, so it's back." });
+    }
+  };
   // The switch, Reset and closing the panel put a held tile back unsaved, so no stale preview stays.
   const letGo = () => {
     const held = dragRef.current;
@@ -179,14 +207,18 @@ export default function HomeRanked({ games, favourites, favouritesStatus = 'read
   };
   const toggle = () => {
     letGo();
+    const accountOrder = isLoggedIn ? getAccountOrder() : null;
     const next = setHomePersonalized(!prefs.personalized);
+    if (accountOrder) saveToAccount(null, accountOrder);
     setPrefs(next);
     report(next.personalized ? 'Personal order is on.' : 'Personal order is off.',
       next.personalized ? '' : ' Default order restored and history cleared.');
   };
   const reset = () => {
     letGo();
+    const accountOrder = isLoggedIn ? getAccountOrder() : null;
     setPrefs(resetHomeHistory({ personalized: getUnsavedChoice() }));
+    if (accountOrder) saveToAccount(null, accountOrder);
     report('Order reset', ' and history cleared.', ' for now.');
   };
 
@@ -212,7 +244,10 @@ export default function HomeRanked({ games, favourites, favouritesStatus = 'read
     }
     setHeld(null);
     focusAfter.current = id;
-    setPrefs(setHomeOrder(placeModule(order, id, to, prefs.order)));
+    const accountOrder = isLoggedIn ? getAccountOrder() : null;
+    const next = setHomeOrder(placeModule(order, id, to, prefs.order));
+    setPrefs(next);
+    if (isLoggedIn) saveToAccount(next.order, accountOrder);
     report(`${TITLES[id]} moved to position ${to + 1} of ${count}.`, '');
   };
 
@@ -387,7 +422,10 @@ export default function HomeRanked({ games, favourites, favouritesStatus = 'read
               Put what I open most first
             </button>
             <button type="button" className="hm-control-btn" onClick={reset}>Reset</button>
-            <p>Uses the days you opened each area in the last two weeks. Kept on this device only. Dragging a section to a new place turns this off.</p>
+            <p>
+              Uses the days you opened each area in the last two weeks, kept on this device only. Dragging a section to a new
+              place turns this off{isLoggedIn ? ' and saves your order to your account, for every device you sign in on' : ''}.
+            </p>
             {/* The DOM keeps the saved order while a tile moves (so it keeps pointer capture and focus);
                 CSS order draws each tile in its place. */}
             <ol ref={listRef} className="hm-drag-list" aria-label="Section order">
