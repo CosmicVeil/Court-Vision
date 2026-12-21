@@ -1,13 +1,19 @@
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import AIPredictions from './AIPredictions';
 import HomeFavourites from './HomeFavourites';
+import HomeGames from './HomeGames';
 import HomeModule from './HomeModule';
+import HomeReportCard from './HomeReportCard';
 import NextGamePreview from './NextGamePreview';
 import {
-  RANKED_MODULES, areHomePrefsSaved, getMovedModule, getUnsavedChoice, rankModules, readHomePrefs, resetHomeHistory, setHomePersonalized,
+  RANKED_MODULES, areHomePrefsSaved, getHomeOrder, getMovedModule, getUnsavedChoice, moveModule, readHomePrefs, resetHomeHistory,
+  setHomeOrder, setHomePersonalized,
 } from '../utils/homeModules';
 
-const TITLES = { favourites: 'Your favourites', nextGame: 'Next-game projections', leaders: 'Season leaders' };
+const TITLES = {
+  games: 'Games', favourites: 'Your favourites', nextGame: 'Next-game projections', leaders: 'Season leaders',
+  reportCard: 'Season report card',
+};
 
 const reasonFor = moved => {
   if (!moved) return '';
@@ -16,15 +22,30 @@ const reasonFor = moved => {
 
 // The one part of Home whose order can change. The order is read from this device before the first
 // render and then only moves when the reader uses the control.
-export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClick, onContentChange }) {
+export default function HomeRanked({ games, favourites, isLoggedIn, onPlayerClick, onContentChange }) {
   const [prefs, setPrefs] = useState(() => readHomePrefs());
   const [customizing, setCustomizing] = useState(false);
   const [message, setMessage] = useState({ text: '', failed: false });
   const panelId = useId();
+  // Move buttons by `${id}:${step}`, and the one to focus once a move has re-rendered the list.
+  const moveButtons = useRef({});
+  const focusAfterMove = useRef(null);
 
   const available = RANKED_MODULES.filter(id => id !== 'favourites' || (isLoggedIn && favourites.length > 0));
-  const order = rankModules(available, prefs.opens);
-  const reason = reasonFor(getMovedModule(available, order));
+  const order = getHomeOrder(available, prefs);
+  // A manual order is the reader's own, so it is never explained by visits.
+  const reason = prefs.order ? 'Shown in your order' : reasonFor(getMovedModule(available, order));
+
+  // Moving a row re-renders the list; keep focus on the button that was used, or on its row's other
+  // button once it is disabled at an end.
+  useLayoutEffect(() => {
+    const moved = focusAfterMove.current;
+    if (!moved) return;
+    focusAfterMove.current = null;
+    const at = order.indexOf(moved.id);
+    const step = (moved.step < 0 ? at > 0 : at < order.length - 1) ? moved.step : -moved.step;
+    moveButtons.current[`${moved.id}:${step}`]?.focus();
+  });
 
   // Never claims more than happened: an unsaved choice holds until the page is closed or reloaded.
   const report = (done, saved, unsaved = '') => {
@@ -41,9 +62,16 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
     setPrefs(resetHomeHistory({ personalized: getUnsavedChoice() }));
     report('Order reset', ' and history cleared.', ' for now.');
   };
+  const move = (id, step) => {
+    const next = setHomeOrder(moveModule(order, id, step, prefs.order));
+    setPrefs(next);
+    focusAfterMove.current = { id, step };
+    report(`${TITLES[id]} moved to position ${getHomeOrder(available, next).indexOf(id) + 1} of ${order.length}.`, '');
+  };
 
   const modules = {
-    favourites: () => <HomeFavourites key="favourites" favourites={favourites} today={today} />,
+    games: () => <HomeGames key="games" games={games} favourites={favourites} onPlayerClick={onPlayerClick} onContentChange={onContentChange} />,
+    favourites: () => <HomeFavourites key="favourites" favourites={favourites} today={games.today} />,
     nextGame: () => (
       <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}
         lead="Projected from recent form, rest, opponent and injuries.">
@@ -56,6 +84,7 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
         <AIPredictions onPlayerClick={onPlayerClick} onContentChange={onContentChange} />
       </HomeModule>
     ),
+    reportCard: () => <HomeReportCard key="reportCard" onContentChange={onContentChange} />,
   };
 
   return (
@@ -75,7 +104,21 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
               Put what I open most first
             </button>
             <button type="button" className="hm-control-btn" onClick={reset}>Reset</button>
-            <p>Uses the days you opened each area in the last two weeks. Kept on this device only.</p>
+            <p>Uses the days you opened each area in the last two weeks. Kept on this device only. Moving a section yourself turns this off.</p>
+            <ol className="hm-order" aria-label="Section order">
+              {order.map((id, at) => (
+                <li key={id} className="hm-order-row">
+                  <span className="hm-order-at" aria-hidden="true" data-numeric>{at + 1}</span>
+                  <span className="hm-order-name">{TITLES[id]}</span>
+                  {[[-1, 'Move up'], [1, 'Move down']].map(([step, label]) => (
+                    <button key={step} type="button" className="hm-control-btn" ref={el => { moveButtons.current[`${id}:${step}`] = el; }}
+                      disabled={step < 0 ? at === 0 : at === order.length - 1} onClick={() => move(id, step)}>
+                      {label}<span className="visually-hidden"> {TITLES[id]}</span>
+                    </button>
+                  ))}
+                </li>
+              ))}
+            </ol>
           </div>
           <p className={message.failed ? undefined : 'visually-hidden'} role="status">{message.text}</p>
         </div>

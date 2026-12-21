@@ -298,6 +298,15 @@ html[data-motion] .hm-best[data-revealed] .hm-best-seg--ast { animation-delay: .
 .hm-switch[aria-checked="true"] .hm-switch-track { background: var(--accent-fill); }
 .hm-switch[aria-checked="true"] .hm-switch-track::after { transform: translateX(16px); }
 
+/* Manual order: one row per module, with the control's own quiet buttons. Kept narrow so each row's
+   buttons stay next to its name on wide screens. */
+.hm-order { flex-basis: 100%; max-width: 30rem; margin: 0 0 calc(var(--space) * 2); padding: 0; list-style: none; }
+.hm-order-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; border-top: 1px solid var(--border-glass); }
+.hm-order-row:last-child { border-bottom: 1px solid var(--border-glass); }
+.hm-order-at { min-width: 2ch; }
+.hm-order-name { flex: 1; min-width: 0; color: var(--text-primary); }
+.hm-order .hm-control-btn:disabled { opacity: 0.45; color: inherit; text-decoration: none; cursor: default; }
+
 /* Matched to the loaded cards, so nothing below moves when they arrive. */
 .hm-module .skeleton-item { min-height: 262px; padding: 18px; }
 /* Above PlayerCard's stretched link, so the game stays its own target. */

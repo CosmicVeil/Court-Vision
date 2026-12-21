@@ -22,6 +22,12 @@ const prefs = storage => JSON.parse(storage.getItem(HOME_PREFS_KEY));
 const rankedIds = ui => ui.container.all(el => /^home-(leaders|next-game|favourites)$/.test(el.attrs.id))
   .map(el => el.attrs.id);
 const gameIds = ui => ui.byId('home-games').all(el => el.attrs.href?.startsWith('/games/')).map(el => el.attrs.href);
+// useHomeGames while the slate is still loading.
+const loading = { status: 'loading', today: null, games: [], retry() {} };
+const sectionIds = ui => ui.container.all(el => /^home-(games|leaders|next-game|favourites)$/.test(el.attrs.id))
+  .map(el => el.attrs.id);
+// The visible label plus the module's name, which only screen readers hear.
+const moveButton = (ui, label, title) => ui.container.all(el => el.tagName === 'BUTTON' && el.textContent === `${label} ${title}`)[0];
 const schedule = { games: ['BOS', 'NYK', 'OKC', 'DAL', 'TOR'].map(team => ({
   gameId: team, status: 1, away: { tricode: team }, home: { tricode: 'ATL' },
 })) };
@@ -50,24 +56,24 @@ test('AppShell records the initial route and subsequent paths once per area per 
   const storage = storageFor(t);
   const ui = await shell(t, '/Predictions/Games/?sort=asc');
   const day = [localDay()];
-  assert.deepEqual(prefs(storage), { v: 1, personalized: true, opens: { nextGame: day } });
+  assert.deepEqual(prefs(storage), { v: 2, personalized: true, opens: { nextGame: day } });
   await ui.go('/recommendations/games#top');
   await ui.go('/recommendations/pts');
   await ui.go('/predictions');
   await ui.go('/favourites/');
   await ui.go('/games');
-  assert.deepEqual(prefs(storage).opens, { nextGame: day, leaders: day, favourites: day });
+  assert.deepEqual(prefs(storage).opens, { nextGame: day, leaders: day, favourites: day, games: day });
   setHomePersonalized(false);
   await ui.go('/recommendations/games');
   await ui.go('/favourites');
-  assert.deepEqual(prefs(storage), { v: 1, personalized: false, opens: {} });
+  assert.deepEqual(prefs(storage), { v: 2, personalized: false, opens: {} });
   assert.equal(ui.requests.length, 0);
 });
 
 test('HomeRanked holds the initial order across re-renders and updates in place on Customize and Reset', async t => {
   const storage = storageFor(t, { [HOME_PREFS_KEY]: habit() });
   const ui = client(t);
-  const render = today => ui.render(h(HomeRanked, { isLoggedIn: true, favourites: [saved], today }));
+  const render = today => ui.render(h(HomeRanked, { isLoggedIn: true, favourites: [saved], games: { ...loading, today } }));
   await render(null);
   const promoted = ['home-leaders', 'home-favourites', 'home-next-game'];
   assert.deepEqual(rankedIds(ui), promoted);
@@ -86,18 +92,87 @@ test('HomeRanked holds the initial order across re-renders and updates in place 
   assert.deepEqual(rankedIds(ui), ['home-favourites', 'home-next-game', 'home-leaders']);
   assert.doesNotMatch(ui.container.textContent, /because you open it often/);
   assert.ok(ui.role('status').some(el => /off.*history cleared/i.test(el.textContent)));
-  assert.deepEqual(prefs(storage), { v: 1, personalized: false, opens: {} });
+  assert.deepEqual(prefs(storage), { v: 2, personalized: false, opens: {} });
   await ui.click(ui.button('Reset'));
   assert.equal(toggle.attrs['aria-checked'], 'false');
   await ui.click(toggle);
-  assert.deepEqual(prefs(storage), { v: 1, personalized: true, opens: {} });
+  assert.deepEqual(prefs(storage), { v: 2, personalized: true, opens: {} });
+});
+
+test('moving a module by hand is announced, saved whole, keeps focus, and wins over visits until switched back on', async t => {
+  const storage = storageFor(t, { [HOME_PREFS_KEY]: habit() });
+  const ui = client(t);
+  await ui.render(h(HomeRanked, { isLoggedIn: true, favourites: [saved], games: loading }));
+  assert.deepEqual(sectionIds(ui), ['home-leaders', 'home-games', 'home-favourites', 'home-next-game']);
+  await ui.click(ui.button('Customize'));
+  // One row per module, in the order shown; the ends can't move further.
+  assert.equal(moveButton(ui, 'Move up', 'Season leaders').attrs.disabled, '');
+  assert.equal(moveButton(ui, 'Move down', 'Season report card').attrs.disabled, '');
+  assert.equal(moveButton(ui, 'Move down', 'Games').attrs.disabled, undefined);
+
+  const down = moveButton(ui, 'Move down', 'Games');
+  down.focus();
+  await ui.click(down);
+  assert.deepEqual(sectionIds(ui), ['home-leaders', 'home-favourites', 'home-games', 'home-next-game']);
+  assert.ok(ui.role('status').some(el => el.textContent === 'Games moved to position 3 of 5.'));
+  assert.deepEqual(prefs(storage), {
+    v: 2, personalized: false, opens: {}, order: ['leaders', 'favourites', 'games', 'nextGame', 'reportCard'],
+  });
+  assert.ok(globalThis.document.activeElement === moveButton(ui, 'Move down', 'Games'), 'focus stays on the moved button');
+  assert.equal(ui.role('switch')[0].attrs['aria-checked'], 'false');
+  assert.doesNotMatch(ui.container.textContent, /because you open it often/);
+  assert.match(ui.container.textContent, /Shown in your order/);
+
+  // At the top its Move up is disabled, so focus goes to the same row's other button.
+  const up = moveButton(ui, 'Move up', 'Your favourites');
+  up.focus();
+  await ui.click(up);
+  assert.ok(ui.role('status').some(el => el.textContent === 'Your favourites moved to position 1 of 5.'));
+  assert.ok(globalThis.document.activeElement === moveButton(ui, 'Move down', 'Your favourites'));
+
+  // Switching visit ordering back on drops the manual order.
+  await ui.click(ui.role('switch')[0]);
+  assert.deepEqual(prefs(storage), { v: 2, personalized: true, opens: {} });
+  assert.deepEqual(sectionIds(ui), ['home-games', 'home-favourites', 'home-next-game', 'home-leaders']);
+  assert.doesNotMatch(ui.container.textContent, /Shown in your order/);
+});
+
+test('Reset drops a manual order, and positions count only the modules shown', async t => {
+  const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({
+    v: 2, personalized: false, opens: {}, order: ['reportCard', 'leaders', 'favourites', 'nextGame', 'games'],
+  }) });
+  const ui = client(t);
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: loading }));
+  assert.deepEqual(sectionIds(ui), ['home-leaders', 'home-next-game', 'home-games']);
+  await ui.click(ui.button('Customize'));
+  assert.equal(moveButton(ui, 'Move up', 'Your favourites'), undefined, 'no row for a module that is not shown');
+  await ui.click(moveButton(ui, 'Move up', 'Games'));
+  assert.ok(ui.role('status').some(el => el.textContent === 'Games moved to position 3 of 4.'));
+  // Favourites keeps its place among the rest.
+  assert.deepEqual(prefs(storage).order, ['reportCard', 'leaders', 'favourites', 'games', 'nextGame']);
+  await ui.click(ui.button('Reset'));
+  assert.deepEqual(prefs(storage), { v: 2, personalized: false, opens: {} });
+  assert.deepEqual(sectionIds(ui), ['home-games', 'home-next-game', 'home-leaders']);
+});
+
+test('a manual order the browser would not save says so and still applies for the visit', async t => {
+  const storage = storageFor(t);
+  storage.setItem = () => { throw new Error('full'); };
+  const ui = client(t);
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: loading }));
+  await ui.click(ui.button('Customize'));
+  await ui.click(moveButton(ui, 'Move down', 'Games'));
+  assert.deepEqual(sectionIds(ui), ['home-next-game', 'home-games', 'home-leaders']);
+  const message = ui.role('status').find(el => /moved to position/.test(el.textContent));
+  assert.match(message.textContent, /^Games moved to position 2 of 4\. Your browser wouldn't save this/);
+  assert.notEqual(message.attrs.class, 'visually-hidden');
 });
 
 test('Reset must not turn personalization back on after an in-memory opt-out', async t => {
   const storage = storageFor(t);
   storage.setItem = () => { throw new Error('Quota exceeded'); };
   const ui = client(t);
-  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [] }));
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: loading }));
   await ui.click(ui.button('Customize'));
   await ui.click(ui.role('switch')[0]);
   assert.equal(ui.role('switch')[0].attrs['aria-checked'], 'false');
@@ -107,7 +182,7 @@ test('Reset must not turn personalization back on after an in-memory opt-out', a
 
 test('HomeRanked does not show saved players when explicitly signed out, even with stale props', t => {
   storageFor(t);
-  const html = renderComponent(HomeRanked, { isLoggedIn: false, favourites: [saved], today: [] });
+  const html = renderComponent(HomeRanked, { isLoggedIn: false, favourites: [saved], games: { ...loading, today: [] } });
   assert.equal(html.includes(saved.name), false);
 });
 
