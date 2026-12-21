@@ -298,14 +298,62 @@ html[data-motion] .hm-best[data-revealed] .hm-best-seg--ast { animation-delay: .
 .hm-switch[aria-checked="true"] .hm-switch-track { background: var(--accent-fill); }
 .hm-switch[aria-checked="true"] .hm-switch-track::after { transform: translateX(16px); }
 
-/* Manual order: one row per module, with the control's own quiet buttons. Kept narrow so each row's
-   buttons stay next to its name on wide screens. */
-.hm-order { flex-basis: 100%; max-width: 30rem; margin: 0 0 calc(var(--space) * 2); padding: 0; list-style: none; }
-.hm-order-row { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; border-top: 1px solid var(--border-glass); }
-.hm-order-row:last-child { border-bottom: 1px solid var(--border-glass); }
-.hm-order-at { min-width: 2ch; }
-.hm-order-name { flex: 1; min-width: 0; color: var(--text-primary); }
-.hm-order .hm-control-btn:disabled { opacity: 0.45; color: inherit; text-decoration: none; cursor: default; }
+/* Manual order: one tile per section, dragged (or slid with the keyboard) into place. The grid's places
+   are the slots a held tile can land in; the number is the place, in the accent like the ranked links. */
+.hm-drag-list {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 8px;
+  margin: calc(var(--space) * 2) 0 calc(var(--space) * 3);
+  padding: 0;
+  list-style: none;
+}
+.hm-drag-list > li { display: flex; min-width: 0; }
+/* Above its neighbours while it is carried across them. */
+.hm-drag-list > li.is-held { position: relative; z-index: 2; }
+
+.hm-drag {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: scale var(--duration-fast) var(--ease-brand);
+}
+.hm-drag:focus-visible { outline: 2px solid var(--color-ember-orange); outline-offset: 2px; }
+.hm-drag-at { min-width: 2ch; color: var(--color-ember-orange); font-weight: 700; }
+.hm-drag-name { flex: 1; min-width: 0; line-height: var(--leading-snug); overflow-wrap: anywhere; }
+/* The touch handle: a full-size target that never scrolls the page, so a drag can start from it. */
+.hm-drag-grip {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+  color: var(--text-secondary);
+  touch-action: none;
+}
+.hm-drag-grip svg { width: 10px; height: 15px; fill: currentColor; }
+/* Lifted: picked up with the keyboard, or carried by the pointer (which also sets its translate). */
+.is-held > .hm-drag {
+  border-color: var(--color-ember-orange);
+  background: color-mix(in srgb, var(--color-ember-orange) 8%, var(--surface));
+  scale: 1.03;
+  cursor: grabbing;
+}
+.is-held .hm-drag-grip { color: var(--color-ember-orange); }
 
 /* Matched to the loaded cards, so nothing below moves when they arrive. */
 .hm-module .skeleton-item { min-height: 262px; padding: 18px; }
@@ -324,6 +372,8 @@ html[data-motion] .hm-best[data-revealed] .hm-best-seg--ast { animation-delay: .
   .hm-link:hover,
   .hm-fav-game:hover { text-decoration: underline; text-underline-offset: 4px; }
   .hm-control-btn:hover { color: var(--text-primary); }
+  .hm-drag:hover { border-color: var(--text-secondary); }
+  .hm-drag:hover .hm-drag-grip { color: var(--text-primary); }
 }
 
 @media (max-width: 768px) {
@@ -347,4 +397,6 @@ html[data-motion] .hm-best[data-revealed] .hm-best-seg--ast { animation-delay: .
   html[data-motion] .hm-best:not([data-revealed]) .hm-best-seg { scale: none; }
   .hm-tile-icon, .hm-tile-arrow { transition: none; }
   .hm-switch-track::after { transition: none; }
+  .hm-drag { transition: none; }
+  .is-held > .hm-drag { scale: none; }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   HOME_PREFS_KEY, RANKED_MODULES, areHomePrefsSaved, getHomeOrder, getModuleForPath, getMovedModule, getUnsavedChoice, localDay,
-  moveModule, rankModules, readHomePrefs, recordModuleOpen, resetHomeHistory, setHomeOrder, setHomePersonalized,
+  moveModule, placeModule, rankModules, readHomePrefs, recordModuleOpen, resetHomeHistory, setHomeOrder, setHomePersonalized,
 } from '../src/utils/homeModules.js';
 
 const today = '2026-12-20';
@@ -103,6 +103,31 @@ test('moving a module swaps it with its shown neighbour and leaves hidden module
   // Past either end nothing moves.
   assert.deepEqual(moveModule(shown, 'games', -1), RANKED_MODULES);
   assert.deepEqual(moveModule(shown, 'reportCard', 1), RANKED_MODULES);
+});
+
+test('placing a module puts it at the index among the shown ones and slides the rest', () => {
+  const shown = ['games', 'nextGame', 'leaders', 'reportCard'];
+  // Later: the ones it passes move up one.
+  assert.deepEqual(placeModule(shown, 'games', 2), ['nextGame', 'favourites', 'leaders', 'games', 'reportCard']);
+  // Earlier: the ones it passes move down one.
+  assert.deepEqual(placeModule(shown, 'reportCard', 0), ['reportCard', 'favourites', 'games', 'nextGame', 'leaders']);
+  assert.deepEqual(placeModule(shown, 'leaders', 2), RANKED_MODULES);
+});
+
+test('placing past either end stops at the end, and an unknown module changes nothing', () => {
+  const shown = ['games', 'nextGame', 'leaders', 'reportCard'];
+  assert.deepEqual(placeModule(shown, 'nextGame', -3), ['nextGame', 'favourites', 'games', 'leaders', 'reportCard']);
+  assert.deepEqual(placeModule(shown, 'nextGame', 9), ['games', 'favourites', 'leaders', 'reportCard', 'nextGame']);
+  assert.deepEqual(placeModule(shown, 'favourites', 0), RANKED_MODULES);
+});
+
+test('placing keeps modules that are not shown at their place in the kept order', () => {
+  // MANUAL with favourites hidden: favourites stays fourth whatever moves around it.
+  const shown = ['leaders', 'games', 'reportCard', 'nextGame'];
+  assert.deepEqual(placeModule(shown, 'nextGame', 0, MANUAL), ['nextGame', 'leaders', 'games', 'favourites', 'reportCard']);
+  assert.deepEqual(placeModule(shown, 'leaders', 3, MANUAL), ['games', 'reportCard', 'nextGame', 'favourites', 'leaders']);
+  // A base of just the shown modules gives only the shown order.
+  assert.deepEqual(placeModule(shown, 'leaders', 1, shown), ['games', 'leaders', 'reportCard', 'nextGame']);
 });
 
 test('switching visit ordering back on drops the manual order', () => {

@@ -20,7 +20,7 @@ cd /Users/mohandixit/Documents/GitHub/CourtVision
 python3 .ai-workflow/pipeline.py --doctor
 ```
 
-4. Commit the project changes you want the pipeline to see, including the workflow files. Then run a concrete, bounded task:
+4. Run a concrete, bounded task. Uncommitted work is fine (see below):
 
 ```bash
 python3 .ai-workflow/pipeline.py "Fix upcoming-games pagination so page 2 displays games 11–20; add regression coverage."
@@ -34,7 +34,7 @@ python3 .ai-workflow/pipeline.py --bug "Player popup game log shows the previous
 
 The run stays on the current branch. To work on a new branch instead, add `--branch`, for example `--branch fix/players-missing-player-id`; the runner creates it and switches to it first. It refuses an invalid name or one that already exists.
 
-The runner refuses a checkout with uncommitted changes, because the run edits files in place and the review diff would mix your work with the agents'. Commit or stash first (this includes edits to the pipeline files themselves). Don't edit files in the checkout while a run is going, for the same reason.
+You don't need to commit first. If the checkout has uncommitted changes, the runner records them as the starting point: it builds a Git tree of the checkout as it is (tracked and untracked files, not ignored ones) in a throwaway index, so your index, HEAD and files are untouched. Every diff and review then compares against that tree, so they show only what the run changed, and Codex is told not to review or revert your work. If an agent edits a file you had already changed, only its edits appear in the diff. `--branch` and `--base` still need a clean checkout, because they switch branches. Don't edit files in the checkout while a run is going: anything you change then would be counted as the run's.
 
 ## The bug workflow
 
@@ -110,12 +110,12 @@ All checks pass on the current code, so a failing check after a run means the ru
 
 The terminal prints the run folder. It contains:
 
-- `state.json`: task, mode (`feature` or `bug`), configuration snapshot, base commit, branch and checkpoint.
+- `state.json`: task, mode (`feature` or `bug`), configuration snapshot, `head` (the commit the run started on), `base` (the same commit, or the tree of your uncommitted work), branch and checkpoint.
 - `diagnosis.md`, `diff-diagnosis.patch`, `diff-diagnosis-new-files.txt`, `repro.json`: bug mode only.
 - `plan.md`: Claude's plan, written by the coding session before it edits code.
 - `baseline*.log` / `checks-*.log`: check evidence.
 - `code.log`, `code.md`, `fix-*.log`: implementation output.
-- `diff-*.patch`, `diff-*-new-files.txt`: tracked changes and new-file inventory.
+- `diff-*.patch`, `diff-*-new-files.txt`: everything the run changed since it started (new files included), and the list of files it created.
 - `review-*.result.json`: review verdict and findings.
 
 A timeout, CLI error, malformed review or usage-limit error stops the run. There is no busy retry, account switching, or API fallback. After the issue is resolved:
@@ -126,7 +126,7 @@ python3 .ai-workflow/pipeline.py --resume /absolute/path/to/CourtVision-ai-runs/
 
 Inspect partial edits first: resuming repeats the interrupted stage, so model work is not guaranteed exactly once. The runner prevents two processes from resuming the same run simultaneously. After the two fix rounds are exhausted, `needs-attention` is terminal; inspect and address it manually or launch a new scoped task. Completed runs are not re-reviewed on resume.
 
-Review the uncommitted changes and new files in your editor (`git status`, `git diff`) before committing. To throw a run away, discard its changes with Git. Logs are retained separately in the run folder. There is no automatic cleanup or scheduler. Runs started before this change left worktrees under `CourtVision-ai-runs/*/checkout`; remove those with `git worktree remove` once their work is preserved.
+Review the run's changes in your editor before committing. If you started with uncommitted work, `git diff` shows yours and the run's together; the run's own are in its latest `diff-*.patch`. To throw a run away, discard its changes with Git. Logs are retained separately in the run folder. There is no automatic cleanup or scheduler. Runs started before this change left worktrees under `CourtVision-ai-runs/*/checkout`; remove those with `git worktree remove` once their work is preserved.
 
 ## Reuse in another repository or machine
 

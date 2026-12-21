@@ -177,16 +177,18 @@ export const getHomeOrder = (modules, prefs) => (prefs.order
   ? prefs.order.filter(id => modules.includes(id))
   : rankModules(modules, prefs.opens));
 
-// The full order after moving a shown module one place up (step -1) or down (1). Modules not shown keep
-// their place in `base`, the order they were last kept in.
-export function moveModule(shown, id, step, base = RANKED_MODULES) {
-  const next = [...shown];
-  const from = next.indexOf(id);
-  const to = from + step;
-  if (from >= 0 && to >= 0 && to < next.length) [next[from], next[to]] = [next[to], next[from]];
+// The full order after placing a shown module at `toIndex` among the shown ones (past either end it stops
+// at the end); the shown modules it passes slide one place. Modules not shown keep their place in `base`,
+// the order they were last kept in.
+export function placeModule(shown, id, toIndex, base = RANKED_MODULES) {
+  const next = shown.filter(other => other !== id);
+  if (next.length < shown.length) next.splice(Math.min(Math.max(toIndex, 0), next.length), 0, id);
   base.forEach((hidden, at) => { if (!shown.includes(hidden)) next.splice(at, 0, hidden); });
   return next;
 }
+
+// The full order after moving a shown module one place up (step -1) or down (1).
+export const moveModule = (shown, id, step, base = RANKED_MODULES) => placeModule(shown, id, shown.indexOf(id) + step, base);
 
 // The module that explains a changed order: the first one now sitting above its default place.
 export function getMovedModule(modules, order) {
