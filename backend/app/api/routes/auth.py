@@ -7,6 +7,7 @@ from app.db import (
     parse_signup_json,
 )
 from app.utils.fantasy import describe_setting
+from app.utils.home_order import normalize_home_order
 from app.utils.rate_limit import RateLimiter, rate_limit
 
 bp = Blueprint('auth', __name__, url_prefix='/api/auth')
@@ -21,8 +22,10 @@ delete_limiter = RateLimiter(*LOGIN_RATE_LIMIT)
 
 
 def _public_user(user):
-    """The user as sent to the browser, with their fantasy scoring spelled out (label + weights)."""
-    return {**user, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring'))}
+    """The user as sent to the browser, with their fantasy scoring spelled out (label + weights) and
+    a Home order the frontend can use as it is (or None for automatic)."""
+    return {**user, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring')),
+            'home_order': normalize_home_order(user.get('home_order'))}
 
 
 @bp.route('/signup', methods=['POST'])

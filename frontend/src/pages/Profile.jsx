@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import HomeOrderSettings from '../components/HomeOrderSettings';
 import PageHero from '../components/PageHero';
 import { API_ENDPOINTS, buildApiUrl } from '../config/api';
 import useSession from '../hooks/useSession';
 import { expireSession, getAccountKey, getAuthToken, isCurrentSession, setScoring } from '../utils/auth';
 import { SCORING_STATS, scoringFormula } from '../utils/fantasy';
+import { forgetHomeAccount } from '../utils/homeModules';
 import { enterDelay } from '../utils/scrollReveal';
 import './Profile.css';
 import AppearancePreferences from '../components/AppearancePreferences';
 
-// Account settings. Today that is fantasy scoring: a platform preset or custom points per stat,
-// saved to the account (PUT /api/profile/scoring) and mirrored onto the stored user, which is
-// where main.jsx reads it to send with every API request.
+// Account settings: the order of the Home page (HomeOrderSettings) and fantasy scoring, a platform preset
+// or custom points per stat. Scoring is saved to the account (PUT /api/profile/scoring) and mirrored
+// onto the stored user, which is where main.jsx reads it to send with every API request.
 function Profile() {
   const { isLoggedIn, user, accountKey } = useSession();
   const [expired, setExpired] = useState(false);
@@ -150,6 +152,7 @@ function AccountSettings({ user, onExpired }) {
       if (response.status === 401) return endSession(token, setDeleteStatus);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.success) throw new Error(data.message || 'Could not delete your account.');
+      forgetHomeAccount(account);
       // Someone else signed in (or this person signed out) while deleting: leave them as they are.
       if (getAccountKey() !== account) return;
       // Deleting an account ends all its sign-ins, so a newer token of the same person goes too.
@@ -171,7 +174,8 @@ function AccountSettings({ user, onExpired }) {
         />
 
         <AppearancePreferences />
-        <section className="profile-card" aria-labelledby="profile-scoring-title" data-enter style={enterDelay(1)}>
+        <HomeOrderSettings endSession={endSession} />
+        <section className="profile-card" aria-labelledby="profile-scoring-title" data-enter style={enterDelay(2)}>
           <p className="profile-eyebrow">FANTASY</p>
           <h2 id="profile-scoring-title">Scoring</h2>
           <p className="profile-note">
@@ -248,12 +252,12 @@ function AccountSettings({ user, onExpired }) {
           )}
         </section>
 
-        <section className="profile-card profile-danger" aria-labelledby="profile-delete-title" data-enter style={enterDelay(2)}>
+        <section className="profile-card profile-danger" aria-labelledby="profile-delete-title" data-enter style={enterDelay(3)}>
           <p className="profile-eyebrow">ACCOUNT</p>
           <h2 id="profile-delete-title">Delete account</h2>
           <p className="profile-note">
             Permanently deletes your account: your name, email and password, the players you've saved, your fantasy
-            scoring setting and every sign-in. This can't be undone.
+            scoring setting, your home page order and every sign-in. This can't be undone.
           </p>
           {confirmingDelete ? (
             <form className="profile-delete-confirm" onSubmit={deleteAccount}>

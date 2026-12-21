@@ -1,9 +1,16 @@
-// Home's ranked group: which modules it holds, how often each one's area was opened on this device,
-// and the order that gives. A plain rule, not a model. Only calendar dates are stored, in
-// localStorage, and nothing is sent anywhere.
+// The order of Home's sections: how often each one's area was opened on this device, the order that
+// gives, and the order a signed-in user chose instead, which always wins. A plain rule, not a model.
+// Of visits only calendar dates are stored, in localStorage, per account, and never sent anywhere.
+import { getAccountKey, getUser, isAuthenticated } from './auth.js';
+
 export const HOME_PREFS_KEY = 'courtvision-home';
-// The default order.
+// What visits can reorder, in the default order.
 export const RANKED_MODULES = ['favourites', 'nextGame', 'leaders'];
+// What a signed-in user can reorder by hand, in the default order.
+export const ACCOUNT_MODULES = ['games', ...RANKED_MODULES];
+export const MODULE_TITLES = {
+  games: 'Games', favourites: 'Your favourites', nextGame: 'Next-game projections', leaders: 'Season leaders',
+};
 
 const VERSION = 1;
 const WINDOW_DAYS = 14;
@@ -54,32 +61,61 @@ function browserStorage() {
   }
 }
 
-// Set when the switch or Reset could not be saved, and to which storage. It holds until a later write
+// Whose history it is: an account key, or '' signed out. Null when someone is signed in but their stored
+// record doesn't say who: they get the defaults and nothing is stored, rather than another person's history.
+function currentOwner() {
+  const user = getUser();
+  return isAuthenticated() && !(user?.id ?? user?.email) ? null : getAccountKey(user);
+}
+
+// What each owner's switch or Reset could not save, and to which storage. It holds until a later write
 // works or the page is closed, so an opt-out counts for the visit even when it can't be saved.
 // `personalized` is undefined after Reset alone, which says nothing about the switch: the stored one,
 // which another tab can change, still counts. Visits are never kept here, because nobody chose them.
-let unsaved = null;
+const unsaved = new Map();
 
-const getUnsaved = storage => (unsaved?.storage === storage ? unsaved : null);
+const getUnsaved = (storage, owner) => (unsaved.get(owner)?.storage === storage ? unsaved.get(owner) : null);
 
-export const areHomePrefsSaved = () => unsaved === null;
+export const areHomePrefsSaved = (owner = currentOwner()) => !unsaved.has(owner);
 
-function readStoredPrefs(storage, today) {
-  const defaults = { personalized: true, opens: {} };
+const isDefault = prefs => prefs.personalized && Object.keys(prefs.opens).length === 0;
+
+const cleanPrefs = (saved, today) => (typeof saved?.personalized !== 'boolean' ? { personalized: true, opens: {} }
+  : { personalized: saved.personalized, opens: saved.personalized ? pruneOpens(saved.opens, today) : {} });
+
+// The signed-out visitor's preferences sit at the top level, where they were before accounts had their own.
+// An account with nothing worth keeping is left out.
+const serialize = ({ guest, accounts }) => {
+  const kept = Object.entries(accounts).filter(([, prefs]) => !isDefault(prefs));
+  return JSON.stringify({ v: VERSION, ...guest, ...(kept.length > 0 && { accounts: Object.fromEntries(kept) }) });
+};
+
+// Everyone's preferences on this device. Cleaned together, so the days of an account that never comes
+// back expire too.
+function readStore(storage, today) {
+  const empty = { guest: cleanPrefs(null), accounts: {} };
   try {
     const raw = storage.getItem(HOME_PREFS_KEY);
     const saved = JSON.parse(raw);
-    if (saved?.v !== VERSION) return defaults;
-    const { personalized } = saved;
-    const prefs = typeof personalized !== 'boolean' ? defaults
-      : { personalized, opens: personalized ? pruneOpens(saved.opens, today) : {} };
+    if (saved?.v !== VERSION) return empty;
+    const store = {
+      guest: cleanPrefs(saved, today),
+      accounts: Object.fromEntries(Object.entries(saved.accounts ?? {})
+        .map(([owner, prefs]) => [owner, cleanPrefs(prefs, today)])),
+    };
     // Expired days leave the device as soon as they are noticed, not only on the next recorded visit.
-    const clean = JSON.stringify({ v: VERSION, ...prefs });
+    const clean = serialize(store);
     if (clean !== raw) writeItem(storage, clean);
-    return prefs;
+    return store;
   } catch {
-    return defaults;
+    return empty;
   }
+}
+
+function readStoredPrefs(storage, today, owner) {
+  const { guest, accounts } = readStore(storage, today);
+  if (owner === '') return guest;
+  return accounts[owner] ?? cleanPrefs(null);
 }
 
 function writeItem(storage, value) {
@@ -92,46 +128,70 @@ function writeItem(storage, value) {
 }
 
 // Anything missing, corrupt, blocked or from another version reads as the defaults.
-export function readHomePrefs({ storage = browserStorage(), today = localDay() } = {}) {
-  const stored = readStoredPrefs(storage, today);
-  const waiting = getUnsaved(storage);
+export function readHomePrefs({ storage = browserStorage(), today = localDay(), owner = currentOwner() } = {}) {
+  const stored = readStoredPrefs(storage, today, owner);
+  const waiting = getUnsaved(storage, owner);
   // No history: switching off and Reset both forget it.
   return waiting ? { personalized: waiting.personalized ?? stored.personalized, opens: {} } : stored;
 }
 
-// Returns whether the browser stored them; anything that was waiting to be saved is then settled.
-function savePrefs(storage, prefs) {
-  const saved = writeItem(storage, JSON.stringify({ v: VERSION, ...prefs }));
-  if (saved) unsaved = null;
+// Changes one owner's preferences and leaves everyone else's. Returns whether the browser stored them;
+// anything of theirs that was waiting to be saved is then settled.
+function savePrefs(storage, today, owner, prefs) {
+  if (owner === null) return false;
+  const { guest, accounts } = readStore(storage, today);
+  const saved = writeItem(storage, serialize(owner === '' ? { guest: prefs, accounts }
+    : { guest, accounts: { ...accounts, [owner]: prefs } }));
+  if (saved) unsaved.delete(owner);
   return saved;
 }
 
 // Counts a day once, however often the area is opened on it. Records nothing while switched off.
-export function recordModuleOpen(pathname, { storage = browserStorage(), today = localDay() } = {}) {
+export function recordModuleOpen(pathname, { storage = browserStorage(), today = localDay(), owner = currentOwner() } = {}) {
   const id = getModuleForPath(pathname);
   if (!id) return;
-  const prefs = readHomePrefs({ storage, today });
+  const prefs = readHomePrefs({ storage, today, owner });
   if (!prefs.personalized || prefs.opens[id]?.includes(today)) return;
-  savePrefs(storage, { ...prefs, opens: { ...prefs.opens, [id]: [...(prefs.opens[id] || []), today] } });
+  savePrefs(storage, today, owner, { ...prefs, opens: { ...prefs.opens, [id]: [...(prefs.opens[id] || []), today] } });
 }
 
 // Switching off also forgets the history.
-export function setHomePersonalized(personalized, { storage = browserStorage(), today = localDay() } = {}) {
-  const prefs = { personalized, opens: personalized ? readHomePrefs({ storage, today }).opens : {} };
-  if (!savePrefs(storage, prefs)) unsaved = { storage, personalized };
+export function setHomePersonalized(personalized, { storage = browserStorage(), today = localDay(), owner = currentOwner() } = {}) {
+  const prefs = { personalized, opens: personalized ? readHomePrefs({ storage, today, owner }).opens : {} };
+  if (!savePrefs(storage, today, owner, prefs)) unsaved.set(owner, { storage, personalized });
   return prefs;
 }
 
 // A switch choice still waiting to be saved, or undefined.
-export const getUnsavedChoice = (storage = browserStorage()) => getUnsaved(storage)?.personalized;
+export const getUnsavedChoice = (storage = browserStorage(), owner = currentOwner()) => getUnsaved(storage, owner)?.personalized;
 
 // Forgets the history only. The switch stays as stored, which may be another tab's newer choice, unless
 // `personalized` is this tab's own unsaved one.
-export function resetHomeHistory({ personalized, storage = browserStorage(), today = localDay() } = {}) {
-  const prefs = { personalized: personalized ?? readStoredPrefs(storage, today).personalized, opens: {} };
-  if (!savePrefs(storage, prefs)) unsaved = { storage, personalized };
+export function resetHomeHistory({ personalized, storage = browserStorage(), today = localDay(), owner = currentOwner() } = {}) {
+  const prefs = { personalized: personalized ?? readStoredPrefs(storage, today, owner).personalized, opens: {} };
+  if (!savePrefs(storage, today, owner, prefs)) unsaved.set(owner, { storage, personalized });
   return prefs;
 }
+
+// Removes every trace of a deleted account from this device.
+export function forgetHomeAccount(owner, { storage = browserStorage(), today = localDay() } = {}) {
+  unsaved.delete(owner);
+  const { guest, accounts } = readStore(storage, today);
+  if (!Object.hasOwn(accounts, owner)) return;
+  delete accounts[owner];
+  writeItem(storage, serialize({ guest, accounts }));
+}
+
+// An order someone chose: every movable section exactly once. Anything else is null, meaning automatic.
+// The server checks the same (backend/app/utils/home_order.py).
+export const normalizeHomeOrder = order => (Array.isArray(order) && order.length === ACCOUNT_MODULES.length
+  && ACCOUNT_MODULES.every(id => order.includes(id)) ? order : null);
+
+// The signed-in user's own order, or null. It comes with the login answer and is kept on the stored user.
+export const getHomeOrder = () => (isAuthenticated() ? normalizeHomeOrder(getUser()?.home_order) : null);
+
+// The automatic order for an account. Games always leads: live scores matter now, whatever the habits say.
+export const getAutomaticOrder = opens => ['games', ...rankModules(RANKED_MODULES, opens)];
 
 // Each module in default order climbs past the one above it only while it leads that one by
 // LEAD_DAYS, so small differences and ties never reorder anything.

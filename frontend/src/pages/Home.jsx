@@ -48,15 +48,21 @@ function HomeContent({ isLoggedIn, games }) {
     navigate(playerPath(player), { state: { player } });
   };
 
+  const gamesSection = (
+    <HomeGames games={games} favourites={favourites} onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
+  );
+
+  // Signed in, Games can be moved, so it belongs to the ordered group and Explore follows that group.
   return (
     <>
       {isLoggedIn
         ? <HomeTop summary={getTodaySummary(games.today)} onPlayerClick={handlePlayerClick} />
         : <HomeIntro onPlayerClick={handlePlayerClick} />}
-      <HomeGames games={games} favourites={favourites} onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
-      <HomeExplore isLoggedIn={isLoggedIn} />
-      <HomeRanked favourites={favourites} today={games.today} isLoggedIn={isLoggedIn}
+      {!isLoggedIn && gamesSection}
+      {!isLoggedIn && <HomeExplore isLoggedIn={false} />}
+      <HomeRanked gamesSection={isLoggedIn ? gamesSection : null} favourites={favourites} today={games.today} isLoggedIn={isLoggedIn}
         onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
+      {isLoggedIn && <HomeExplore isLoggedIn />}
       <HomeReportCard onContentChange={contentChanged} />
 
       {/* One closing CTA for everyone; only the account link depends on login state. */}

@@ -231,7 +231,8 @@
   cursor: pointer;
 }
 
-.hm-control-btn { padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
+/* Also a link (Change order), hence the flex centring. */
+.hm-control-btn { display: inline-flex; align-items: center; padding: 0 4px; text-decoration: underline; text-underline-offset: 3px; }
 .hm-control-panel { display: flex; align-items: center; flex-wrap: wrap; gap: 0 20px; }
 .hm-control-panel[hidden] { display: none; }
 .hm-control-panel > p { flex-basis: 100%; }

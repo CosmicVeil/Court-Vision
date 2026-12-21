@@ -1,13 +1,13 @@
-import { useId, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import AIPredictions from './AIPredictions';
 import HomeFavourites from './HomeFavourites';
 import HomeModule from './HomeModule';
 import NextGamePreview from './NextGamePreview';
 import {
-  RANKED_MODULES, areHomePrefsSaved, getMovedModule, getUnsavedChoice, rankModules, readHomePrefs, resetHomeHistory, setHomePersonalized,
+  MODULE_TITLES as TITLES, RANKED_MODULES, areHomePrefsSaved, getHomeOrder, getMovedModule, getUnsavedChoice, rankModules,
+  readHomePrefs, resetHomeHistory, setHomePersonalized,
 } from '../utils/homeModules';
-
-const TITLES = { favourites: 'Your favourites', nextGame: 'Next-game projections', leaders: 'Season leaders' };
 
 const reasonFor = moved => {
   if (!moved) return '';
@@ -15,8 +15,10 @@ const reasonFor = moved => {
 };
 
 // The one part of Home whose order can change. The order is read from this device before the first
-// render and then only moves when the reader uses the control.
-export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClick, onContentChange }) {
+// render and then only moves when the reader uses the control. `gamesSection` is passed for signed-in
+// users only: it leads, unless they chose their own order (on the Profile page), which wins over habits.
+export default function HomeRanked({ gamesSection, favourites, today, isLoggedIn, onPlayerClick, onContentChange }) {
+  const [chosenOrder] = useState(() => (isLoggedIn ? getHomeOrder() : null));
   const [prefs, setPrefs] = useState(() => readHomePrefs());
   const [customizing, setCustomizing] = useState(false);
   const [message, setMessage] = useState({ text: '', failed: false });
@@ -43,6 +45,7 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
   };
 
   const modules = {
+    games: () => <Fragment key="games">{gamesSection}</Fragment>,
     favourites: () => <HomeFavourites key="favourites" favourites={favourites} today={today} />,
     nextGame: () => (
       <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}
@@ -58,8 +61,25 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
     ),
   };
 
+  if (chosenOrder) {
+    return (
+      <>
+        {chosenOrder.filter(id => id === 'games' || available.includes(id)).map(id => modules[id]())}
+        <div className="home-section hm-control">
+          <div className="hm-inner">
+            <div className="hm-control-line">
+              <p className="hm-control-reason">Shown in the order you chose</p>
+              <Link to="/profile" className="hm-control-btn">Change order</Link>
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
+      {gamesSection}
       <div className="home-section hm-control">
         <div className="hm-inner">
           <div className="hm-control-line">
@@ -75,6 +95,7 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
               Put what I open most first
             </button>
             <button type="button" className="hm-control-btn" onClick={reset}>Reset</button>
+            {isLoggedIn && <Link to="/profile" className="hm-control-btn">Set your own order</Link>}
             <p>Uses the days you opened each area in the last two weeks. Kept on this device only.</p>
           </div>
           <p className={message.failed ? undefined : 'visually-hidden'} role="status">{message.text}</p>

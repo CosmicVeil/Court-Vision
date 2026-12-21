@@ -177,6 +177,49 @@
 .profile-status.saved { color: var(--positive); }
 .profile-status.error { color: var(--negative); }
 
+.profile-order {
+  max-width: 520px;
+  margin: 0 0 20px;
+  padding: 0;
+  list-style: none;
+  counter-reset: place;
+}
+
+.profile-order li {
+  counter-increment: place;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--border-glass);
+}
+
+.profile-order li::before {
+  content: counter(place);
+  width: 1.5em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-order-name { flex: 1; font-weight: 600; }
+
+.profile-order-move {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-glass);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.profile-card :is(.profile-order-move, .profile-button, .profile-button-ghost)[aria-disabled="true"] { opacity: 0.4; cursor: default; }
+
+/* Room for one line, so a message doesn't move the cards below. The padding undoes the global .error rule. */
+.profile-status.profile-order-status { min-height: 1.5em; margin-top: 12px; padding: 0; font-family: inherit; text-align: left; }
+
 /* Delete account: same card with a red edge, and outlined red/neutral buttons so it reads as
    destructive. Standalone classes (not .profile-button), because theme.css restyles every
    .profile-button with the accent fill and, in dark mode, dark text. */

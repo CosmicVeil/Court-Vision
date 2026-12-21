@@ -106,6 +106,9 @@ test('blocked storage is signed out, and login and signup say why they cannot fi
   assert.match(signedUp.message, /^Your account was created, but your browser is blocking storage/);
 });
 
+// Profile's requests in order, without the home page order card's own (home-order.test.mjs covers those).
+const sent = ui => ui.requests.filter(request => !request.url.endsWith('/profile/home-order'));
+
 async function openHome(t, token) {
   const storage = storageFor(t, saved);
   if (token) setAuth(token, user);
@@ -281,7 +284,7 @@ for (const step of ['load', 'save']) {
   test(`a late scoring ${step} cannot write onto the account that signed in since`, async t => {
     const ui = await openPage(t, Profile, 'old');
     if (step === 'save') {
-      await ui.requests[0].reply(scoringBody);
+      await sent(ui)[0].reply(scoringBody);
       await ui.click(ui.button('Save scoring'));
     }
     const late = ui.requests.at(-1);
@@ -303,10 +306,10 @@ for (const step of ['load', 'save']) {
 test('scoring that the browser will not store keeps the session and is not reported as stored', async t => {
   const ui = await openPage(t, Profile, 'valid');
   ui.storage.setItem = () => { throw new Error('full'); };
-  await ui.requests[0].reply(scoringBody);
+  await sent(ui)[0].reply(scoringBody);
   assert.equal(getAuthToken(), 'valid');
   await ui.click(ui.button('Save scoring'));
-  await ui.requests[1].reply(scoringBody);
+  await sent(ui)[1].reply(scoringBody);
   assert.equal(getAuthToken(), 'valid');
   assert.deepEqual(getUser(), user);
   assert.match(ui.container.textContent, /Saved to your account, but this browser couldn't store it/);
@@ -324,7 +327,7 @@ test('setScoring updates the stored user, and says when it could not', t => {
 
 async function submitDeletion(t) {
   const ui = await openPage(t, Profile, 'old');
-  await ui.requests[0].reply(scoringBody);
+  await sent(ui)[0].reply(scoringBody);
   await ui.click(ui.button('Delete account'));
   await ui.type(ui.byId('profile-delete-password'), 'x');
   await ui.dispatch(ui.container.all(el => el.tagName === 'FORM')[0], 'submit');
@@ -333,7 +336,7 @@ async function submitDeletion(t) {
 
 test('a finished account deletion signs out and returns Home', async t => {
   const ui = await submitDeletion(t);
-  await ui.requests[1].reply({ success: true });
+  await sent(ui)[1].reply({ success: true });
   assert.equal(getAuthToken(), null);
   assert.equal(ui.container.textContent, 'Home page');
 });
@@ -341,7 +344,7 @@ test('a finished account deletion signs out and returns Home', async t => {
 test('an account deletion that finishes after a newer login leaves that login and its page alone', async t => {
   const ui = await submitDeletion(t);
   await act(async () => { setAuth('new', other); });
-  await ui.requests[1].reply({ success: true });
+  await sent(ui)[1].reply({ success: true });
   assert.equal(getAuthToken(), 'new');
   assert.notEqual(ui.container.textContent, 'Home page');
   assert.equal(ui.button('Delete my account permanently'), undefined, 'the form does not stay armed for the other account');
@@ -350,7 +353,7 @@ test('an account deletion that finishes after a newer login leaves that login an
 test('a deleted account loses a newer sign-in of its own too', async t => {
   const ui = await submitDeletion(t);
   await act(async () => { setAuth('again', user); });
-  await ui.requests[1].reply({ success: true });
+  await sent(ui)[1].reply({ success: true });
   assert.equal(getAuthToken(), null);
   assert.equal(ui.container.textContent, 'Home page');
 });

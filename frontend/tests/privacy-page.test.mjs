@@ -84,6 +84,18 @@ test("Privacy page documents localStorage keys and distinguishes logout from cle
   assert.match(page, /clear this\s+site's data in your browser settings/);
 });
 
+test("Privacy page says where the home page order and visit dates are kept, and when they go", () => {
+  const page = readPrivacy().replace(/\s+/g, " ");
+  const database = page.match(/aria-labelledby="privacy-account-title".*?<\/section>/)[0];
+  assert.match(database, /order of your home page sections, only if you set one/);
+  assert.match(database, /Reset removes it/);
+  assert.match(page, /holds your account id.*?It also holds your home page order, if you've set one/);
+  assert.match(page, /Each account used in this browser has its own list, stored under its account id/);
+  assert.match(page, /These dates are never sent to us or to Google Analytics/);
+  assert.match(page, /Logging out keeps them.*?expire after two weeks/);
+  assert.match(page, /sign-in tokens, plus your home page order if you set one/);
+});
+
 test("Privacy page describes account storage and third-party data handling", () => {
   const page = readPrivacy();
   assert.match(page, /what we keep in our database/);
