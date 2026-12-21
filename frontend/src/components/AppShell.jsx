@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import BackToTop from './BackToTop';
+import FavouritesNotice from './FavouritesNotice';
 import PageMeta from './PageMeta';
 import SiteHeader from './SiteHeader';
 import { recordModuleOpen } from '../utils/homeModules';
@@ -43,6 +44,7 @@ export default function AppShell() {
         <Outlet />
       </div>
       <BackToTop />
+      <FavouritesNotice />
     </>
   );
 }

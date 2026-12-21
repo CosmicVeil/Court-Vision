@@ -16,13 +16,14 @@ const reasonFor = moved => {
 
 // The one part of Home whose order can change. The order is read from this device before the first
 // render and then only moves when the reader uses the control.
-export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClick, onContentChange }) {
+export default function HomeRanked({ favourites, favouritesStatus = 'ready', today, isLoggedIn, onPlayerClick, onContentChange }) {
   const [prefs, setPrefs] = useState(() => readHomePrefs());
   const [customizing, setCustomizing] = useState(false);
   const [message, setMessage] = useState({ text: '', failed: false });
   const panelId = useId();
 
-  const available = RANKED_MODULES.filter(id => id !== 'favourites' || (isLoggedIn && favourites.length > 0));
+  // Hidden only once the list is known to be empty, so the module keeps its place while it loads.
+  const available = RANKED_MODULES.filter(id => id !== 'favourites' || (isLoggedIn && (favouritesStatus !== 'ready' || favourites.length > 0)));
   const order = rankModules(available, prefs.opens);
   const reason = reasonFor(getMovedModule(available, order));
 
@@ -43,7 +44,7 @@ export default function HomeRanked({ favourites, today, isLoggedIn, onPlayerClic
   };
 
   const modules = {
-    favourites: () => <HomeFavourites key="favourites" favourites={favourites} today={today} />,
+    favourites: () => <HomeFavourites key="favourites" favourites={favourites} status={favouritesStatus} today={today} />,
     nextGame: () => (
       <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}
         lead="Projected from recent form, rest, opponent and injuries.">

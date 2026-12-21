@@ -80,7 +80,7 @@ test('the summary says "No games today" only for a slate that loaded empty', () 
   assert.equal(getTodaySummary([game('1', 'A', 'B', 3)]), '1 game today, all final');
 });
 
-test("a favourite's averages are labelled as last season's (roster) or as the saved ones", () => {
+test("a favourite's averages are labelled with the season they are from", () => {
   const games = [game('1', 'AAA', 'BBB', 1, { players: { away: [], home: [{ personId: 5, position: 'C', season_ppg: 20, season_apg: 3.25, season_rpg: 11 }] } })];
   const saved = { id: '5', team: 'OLD', position: 'UNK', stats: { ppg_last: 9 } };
   const playing = getHomeFavourite(saved, games);
@@ -88,7 +88,9 @@ test("a favourite's averages are labelled as last season's (roster) or as the sa
   assert.equal(playing.game.path, '/games/1');
   assert.match(playing.game.label, /^vs AAA · /);
   const idle = getHomeFavourite({ ...saved, id: 6 }, games);
-  assert.deepEqual([idle.game, idle.statsLabel, idle.stats.map(stat => stat.value)], [null, 'Averages when you saved this player', ['9.0', '—', '—']]);
+  assert.deepEqual([idle.game, idle.statsLabel, idle.stats.map(stat => stat.value)], [null, 'Season averages', ['9.0', '—', '—']]);
+  const own = getHomeFavourite({ ...saved, season: 2027 }, games);
+  assert.deepEqual([own.statsLabel, own.stats[0].value], ['2026-27 season', '9.0'], "his own season beats the roster's last one");
   assert.equal(getHomeFavourite(saved, null).game, undefined, 'unknown until today has loaded');
 });
 
@@ -102,10 +104,10 @@ test('a player missing from the rosters is matched by his saved team, and is nev
   assert.equal(getHomeFavourite({ ...rookie, team: 'UNK' }, []).game, null, 'nobody plays on an empty slate');
 });
 
-test('a live box score carries no season averages, so the saved ones show under their own label', () => {
+test('a live box score carries no season averages, so the card shows his own', () => {
   const games = [game('1', 'AAA', 'BBB', 2, { players: { away: [{ personId: 1, pts: 30 }], home: [] } })];
   const { statsLabel, stats } = getHomeFavourite({ id: 1, team: 'AAA', stats: { ppg_last: 12 } }, games);
-  assert.deepEqual([statsLabel, stats[0].value], ['Averages when you saved this player', '12.0']);
+  assert.deepEqual([statsLabel, stats[0].value], ['Season averages', '12.0']);
 });
 
 test('a schedule with entries the cards cannot read is an error to retry, not a crash', async () => {

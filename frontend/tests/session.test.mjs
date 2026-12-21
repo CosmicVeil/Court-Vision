@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import test from 'node:test';
 import { act, createElement as h } from 'react';
 import { clearAuth, expireSession, getAuthToken, getScoring, getUser, isAuthenticated, login, setAuth, setScoring, signup } from '../src/utils/auth.js';
-import { client, router, storageFor } from './home-client-helpers.mjs';
+import { client, replySaved, router, storageFor } from './home-client-helpers.mjs';
 import { readFrontend, readSource } from './helpers.mjs';
 import { loadFrontendModule } from './render-helpers.mjs';
 
@@ -12,7 +12,7 @@ const load = path => loadFrontendModule(path).default;
 const Home = load('src/pages/Home.jsx');
 const AppShell = load('src/components/AppShell.jsx');
 const user = { first_name: 'Test', last_name: 'User', email: 'test@example.test' };
-const saved = { nba_favorites: JSON.stringify([{ id: 7, name: 'Private Favourite', team: 'TOR' }]) };
+const saved = [{ player_id: 7, player_name: 'Private Favourite', team: 'TOR' }];
 
 // What each page gets from the server when its token is rejected.
 const rejected = { status: 401, body: {} };
@@ -107,7 +107,7 @@ test('blocked storage is signed out, and login and signup say why they cannot fi
 });
 
 async function openHome(t, token) {
-  const storage = storageFor(t, saved);
+  const storage = storageFor(t);
   if (token) setAuth(token, user);
   const ui = client(t);
   let location;
@@ -133,6 +133,7 @@ test('Home and the header follow a login and a logout made in another tab, toget
   const ui = await openHome(t);
   assert.deepEqual(ui.state(), OUT);
   await ui.otherTab(storage => { storage.setItem('authToken', 'x'); storage.setItem('user', JSON.stringify(user)); });
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
   await ui.otherTab(storage => { storage.removeItem('authToken'); storage.removeItem('user'); });
   assert.deepEqual(ui.state(), OUT);
@@ -141,6 +142,7 @@ test('Home and the header follow a login and a logout made in another tab, toget
 
 test('a session the server no longer accepts ends on Home itself, through the projections preview', async t => {
   const ui = await openHome(t, 'expired');
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
   await ui.requests.find(request => request.url.startsWith('/api/game-predictions')).reply(preview.body);
   assert.equal(getAuthToken(), null);
@@ -153,6 +155,7 @@ test('a valid session stays, and so does a login newer than the preview request'
   await act(async () => { setAuth('second', user); });
   await request.reply(preview.body);
   assert.equal(getAuthToken(), 'second');
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
 });
 
