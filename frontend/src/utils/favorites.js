@@ -46,10 +46,27 @@ export const normalizeFavoritePlayer = (player = {}) => {
   };
 };
 
+const idOf = (player) => player.id ?? player.personId ?? player.player_id;
+const sameId = (a, b) => a !== null && a !== undefined && String(a) === String(b);
+
+// One entry per player, the first one saved. Ids compare as text: 7 and "7" are the same player.
+export const uniqueFavorites = (players) => {
+  const seen = new Set();
+  return players.filter(player => {
+    const key = String(idOf(player) ?? player.name);
+    return seen.has(key) ? false : seen.add(key);
+  });
+};
+
+// Older entries can hold the id as text; the pages look players up by number.
+const withNumericId = (player) => (
+  typeof player.id === 'string' && /^\d+$/.test(player.id) ? { ...player, id: Number(player.id) } : player);
+
 export const getFavorites = () => {
   try {
     const favorites = JSON.parse(localStorage.getItem(FAVORITES_KEY));
-    return Array.isArray(favorites) ? favorites.filter(player => player && typeof player === 'object') : [];
+    return Array.isArray(favorites)
+      ? uniqueFavorites(favorites.filter(player => player && typeof player === 'object').map(withNumericId)) : [];
   } catch (error) {
     console.error('Error getting favorites:', error);
     return [];
@@ -67,7 +84,7 @@ export const addFavorite = (player) => {
   try {
     const favorites = getFavorites();
     // Check if player already exists (by player id)
-    if (!favorites.find(fav => fav.id === player.id)) {
+    if (!favorites.some(fav => sameId(idOf(fav), player.id))) {
       favorites.push(player);
       localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
       return true;
@@ -82,7 +99,7 @@ export const addFavorite = (player) => {
 export const removeFavorite = (playerId) => {
   try {
     const favorites = getFavorites();
-    const updated = favorites.filter(fav => (fav.id ?? fav.personId ?? fav.player_id) !== playerId);
+    const updated = favorites.filter(fav => !sameId(idOf(fav), playerId));
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(updated));
     return true;
   } catch (error) {
@@ -94,7 +111,7 @@ export const removeFavorite = (playerId) => {
 export const isFavorite = (playerId) => {
   try {
     const favorites = getFavorites();
-    return favorites.some(fav => fav.id === playerId);
+    return favorites.some(fav => sameId(idOf(fav), playerId));
   } catch (error) {
     console.error('Error checking favorite:', error);
     return false;

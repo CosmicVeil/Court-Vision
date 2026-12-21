@@ -37,7 +37,6 @@ const Login = () => {
 
     if (result.success) {
       navigate(redirectTo, { replace: true });
-      window.location.reload();
     } else {
       setError(result.message || "Login failed. Please try again.");
     }

@@ -6,7 +6,7 @@ import PlayerHeadshot from '../components/PlayerHeadshot';
 import PredictionModeToggle from '../components/PredictionModeToggle';
 import TiltCard from '../components/TiltCard';
 import { buildApiUrl } from '../config/api';
-import { clearAuth } from '../utils/auth';
+import { expireSession, getAuthToken } from '../utils/auth';
 import { FPTS_TITLE, getFantasyComparison } from '../utils/fantasy';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
@@ -73,13 +73,15 @@ const Recommendations = () => {
   const [needsAuth, setNeedsAuth] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchSpotlights = async () => {
+      const token = getAuthToken();
       try {
         setSpotlightLoading(true);
         const stats = ['PPG', 'APG', 'RPG', 'PRA', 'FANTASY'];
         const results = await Promise.all(
           stats.map(async (s) => {
-            const res = await fetch(buildApiUrl(`recommendations/${s}`));
+            const res = await fetch(buildApiUrl(`recommendations/${s}`), { signal: controller.signal });
             if (res.status === 401) {
               return { stat: s, player: null, unauthorized: true };
             }
@@ -92,8 +94,9 @@ const Recommendations = () => {
             return { stat: s, player: null };
           })
         );
+        if (controller.signal.aborted) return;
         if (results.some(r => r.unauthorized)) {
-          clearAuth();
+          expireSession(token);
           setNeedsAuth(true);
           return;
         }
@@ -103,12 +106,13 @@ const Recommendations = () => {
         });
         setTopPerformers(mapping);
       } catch (err) {
-        console.error("Error fetching spotlights", err);
+        if (!controller.signal.aborted) console.error("Error fetching spotlights", err);
       } finally {
-        setSpotlightLoading(false);
+        if (!controller.signal.aborted) setSpotlightLoading(false);
       }
     };
     fetchSpotlights();
+    return () => controller.abort();
   }, []);
 
   const insights = [

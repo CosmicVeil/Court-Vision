@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
+import { BrowserRouter as Router, Outlet, Routes, Route } from "react-router-dom";
 import Home from "./pages/Home.jsx";
 import Stats from "./pages/Stats.jsx";
 import Standings from "./pages/Standings.jsx";
@@ -28,30 +28,34 @@ function App() {
       <Routes>
         {/* Layout route: every page renders inside AppShell, below the shared header. */}
         <Route element={<AppShell />}>
-          <Route path="/" element={<Home />} />
-          <Route path="/stats" element={<Stats />} />
-          <Route path="/standings" element={<Standings />} />
-          <Route path="/teams/:tricode" element={<Team />} />
-          <Route path="/recommendations" element={<Recommendations />} />
-          {/* Static segment, so it wins over /recommendations/:stat below. */}
-          <Route path="/recommendations/games" element={<GameRecommendations />} />
-          <Route path="/favourites" element={<Favourites />} />
+          {/* The <main> landmark for pages that don't draw their own. Exactly one per page: a page that
+              renders <main> itself belongs in the list below this group. */}
+          <Route element={<main><Outlet /></main>}>
+            <Route path="/" element={<Home />} />
+            <Route path="/stats" element={<Stats />} />
+            <Route path="/standings" element={<Standings />} />
+            <Route path="/teams/:tricode" element={<Team />} />
+            <Route path="/recommendations" element={<Recommendations />} />
+            {/* Static segment, so it wins over /recommendations/:stat below. */}
+            <Route path="/recommendations/games" element={<GameRecommendations />} />
+            <Route path="/favourites" element={<Favourites />} />
+            <Route path="/games" element={<LiveGames />} />
+            <Route path="/predictions" element={<Predictions />} />
+            <Route path="/predictions/games" element={<GamePredictions />} />
+            {/* By NBA.com person ID; rows that only carry a name use the by-name form. */}
+            <Route path="/players/:playerId" element={<PlayerPage />} />
+            <Route path="/players/by-name/:name" element={<PlayerPage />} />
+            <Route
+              path="/recommendations/:stat"
+              element={<RecommendationChart />}
+            />
+          </Route>
           <Route path="/login" element={<Login />} />
           <Route path="/create-account" element={<SignUp />} />
-          <Route path="/games" element={<LiveGames />} />
           <Route path="/games/:gameId" element={<LiveGameDetail />} />
-          <Route path="/predictions" element={<Predictions />} />
-          <Route path="/predictions/games" element={<GamePredictions />} />
-          {/* By NBA.com person ID; rows that only carry a name use the by-name form. */}
-          <Route path="/players/:playerId" element={<PlayerPage />} />
-          <Route path="/players/by-name/:name" element={<PlayerPage />} />
           {/* <Route path="/contact" element={<Contact />} /> */}
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/profile" element={<Profile />} />
-          <Route
-            path="/recommendations/:stat"
-            element={<RecommendationChart />}
-          />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

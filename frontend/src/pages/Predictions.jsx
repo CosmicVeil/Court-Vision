@@ -14,7 +14,7 @@ import useListQuery from '../hooks/useListQuery';
 import ScrollReveal from '../components/ScrollReveal';
 import { PREDICTION_STATS } from '../config/predictionStats';
 import { getFavorites, toggleFavorite } from '../utils/favorites';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import { buildApiUrl } from '../config/api';
 import { scrollToIfAbove } from '../utils/scroll';
 import { playerPath } from '../utils/playerPage';
@@ -214,6 +214,7 @@ const Predictions = () => {
   }, [currentPage, searchTerm, selectedTeam, selectedPosition, sortBy, sortOrder]);
 
   const fetchPredictions = async (signal) => {
+    const token = getAuthToken();
     try {
       setLoading(true);
       const params = new URLSearchParams({
@@ -237,11 +238,8 @@ const Predictions = () => {
       if (signal.aborted) return;
       setPredictions(data.predictions || []);
       setIsPreview(Boolean(data.preview));
-      if (data.preview && isAuthenticated()) {
-        // A stored token that the server rejected has expired: drop it and ask to sign in again.
-        clearAuth();
-        setSessionExpired(true);
-      }
+      // A stored token that the server rejected has expired: drop it and ask to sign in again.
+      if (data.preview && expireSession(token)) setSessionExpired(true);
       setTotalPages(data.pagination?.total_pages || 1);
       setTotalPlayers(data.pagination?.total || 0);
     } catch (err) {

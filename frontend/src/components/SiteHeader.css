@@ -68,7 +68,7 @@
 /* ---------- Profile ---------- */
 .header-profile { display: flex; align-items: center; position: relative; }
 
-.profile-btn { background: none; border: none; padding: 0; cursor: pointer; }
+.profile-btn { display: grid; place-items: center; min-width: 44px; min-height: 44px; background: none; border: none; padding: 0; cursor: pointer; }
 
 .profile-img {
   width: 36px; height: 36px;
@@ -122,7 +122,7 @@
 .dropdown-divider { height: 1px; background: rgb(var(--ink-rgb) / 0.06); margin: 4px 0; }
 
 .dropdown-item {
-  display: block; padding: 10px 16px;
+  display: block; min-height: 44px; padding: 12px 16px;
   font-size: 14px; color: var(--color-silver-mist);
   transition: color 0.15s ease, background-color 0.15s ease;
   border: none; background: none; width: 100%;
@@ -134,6 +134,24 @@
 .logout-btn:hover { color: #ff4d4d; }
 
 /* ---------- Shell additions ---------- */
+/* First stop for the keyboard: off-screen until focused, then over the header. */
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: var(--gutter);
+  z-index: 200;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  translate: 0 -200%;
+}
+
+.skip-link:focus { translate: 0 0; }
+#main-content:focus { outline: none; }
+
 /* Scrolled out of view after 80px, which turns the header solid (see SiteHeader.jsx). */
 .header-sentinel {
   position: absolute;
@@ -167,8 +185,8 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid rgb(var(--ink-rgb) / 0.1);
   border-radius: var(--radius-full);

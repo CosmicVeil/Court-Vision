@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import uuid
 import fcntl
 
@@ -46,8 +47,8 @@ def environment():
     return env
 
 
-def capture(args, cwd=None, include_stderr=False):
-    p = subprocess.run(args, cwd=cwd, env=environment(), text=True,
+def capture(args, cwd=None, include_stderr=False, env=None):
+    p = subprocess.run(args, cwd=cwd, env={**environment(), **(env or {})}, text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
     if p.returncode:
         raise Stop(p.stderr.strip() or p.stdout.strip() or str(args))
@@ -361,25 +362,38 @@ If you cannot reproduce the bug, say so plainly and explain what you tried.
     if not report.exists() or not report.read_text().strip():
         raise Stop('Codex produced an empty diagnosis report')
     _, new = snapshot(state, 'diff-diagnosis')
-    changed = capture(['git', 'diff', '--name-only', state['base'], '--'], state['checkout'])
-    files = [f for f in (changed + '\n' + new).splitlines() if f]
+    changed = capture(['git', 'diff', '--name-only', state['base'], worktree_tree(state['checkout'])], state['checkout'])
+    files = [f for f in changed.splitlines() if f]
     outside = [f for f in files if not any(fnmatch.fnmatch(f, p) for p in test_paths)]
     if test_paths and outside:
         raise Stop('Diagnosis changed files outside test_paths: ' + ', '.join(outside)
                    + '. Inspect the checkout; diagnosis must not fix the bug.')
 
 
+def worktree_tree(checkout):
+    """The checkout as it is now (tracked and untracked files, not ignored ones) as a Git tree. Built in a
+    throwaway index, so the real index, HEAD and working files are never touched."""
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {'GIT_INDEX_FILE': str(Path(tmp) / 'index')}
+        capture(['git', 'read-tree', 'HEAD'], checkout, env=env)
+        capture(['git', 'add', '-A'], checkout, env=env)
+        return capture(['git', 'write-tree'], checkout, env=env)
+
+
 def snapshot(state, label):
     root, checkout = Path(state['run']), Path(state['checkout'])
-    if capture(['git', 'rev-parse', 'HEAD'], checkout) != state['base']:
+    # Runs from before uncommitted starts had base == HEAD and no 'head'.
+    if capture(['git', 'rev-parse', 'HEAD'], checkout) != state.get('head', state['base']):
         raise Stop('Checkout HEAD changed unexpectedly. Inspect the run before continuing.')
     if capture(['git', 'branch', '--show-current'], checkout) != state['branch']:
         raise Stop('Checkout branch changed unexpectedly.')
-    # Includes staged/unstaged changes; new files are enumerated separately for reviewer Read.
+    # Everything the run changed since it started, new files included. `base` is HEAD, or the tree of the
+    # user's uncommitted work when the run started on top of it, so that work is never part of the diff.
+    now = worktree_tree(checkout)
     patch = root / f'{label}.patch'
-    if execute(['git', 'diff', '--no-ext-diff', '--binary', state['base'], '--'], checkout, patch, 60):
+    if execute(['git', 'diff', '--no-ext-diff', '--binary', state['base'], now], checkout, patch, 60):
         raise Stop('Unable to capture diff')
-    new = capture(['git', 'ls-files', '--others', '--exclude-standard'], checkout)
+    new = capture(['git', 'diff', '--name-only', '--diff-filter=A', state['base'], now], checkout)
     (root / f'{label}-new-files.txt').write_text(new + '\n')
     return patch, new
 
@@ -426,13 +440,15 @@ def run(state):
             advance('review')
         if state['stage'] == 'review':
             patch, new = snapshot(state, f'diff-{n}')
-            codex(state, f'''Review the uncommitted changes in this repository (git diff HEAD plus untracked
-files) for this task: {state['task']}
+            codex(state, f'''Review the changes this run made in this repository (the diff below, new files
+included) for this task: {state['task']}
+The checkout may also hold the user's own uncommitted work from before the run. It is not part of this
+change: review only what the diff shows, and never ask for the user's work to be reverted.
 Read applicable AGENTS.md/CLAUDE.md and relevant source. Do not edit anything.
 {skills_note(state, 'review')}
 Plan: {root / 'plan.md'}
 Diff: {patch}
-New files (not in the diff):\n{new}
+New files (also in the diff):\n{new}
 Baseline check results: {root / 'baseline.json'}
 Current check results and logs: {root / f'checks-{n}.json'}
 {spec_note(state)}{screenshot_note(state, f'checks-{n}')}{bug_evidence(state)}Assess correctness, regressions, security, tests and all acceptance criteria in the plan.
@@ -489,8 +505,6 @@ def main():
     else:
         repo = Path(capture(['git', 'rev-parse', '--show-toplevel'], args.repo)).resolve()
         dirty = capture(['git', 'status', '--porcelain'], repo)
-        if dirty:
-            raise Stop('Source has uncommitted changes. The run edits this checkout in place; commit or stash them first.')
         config = json.loads(Path(args.config).read_text())
         if not 0 <= config['max_fix_rounds'] <= 2:
             raise Stop('max_fix_rounds must be between 0 and 2')
@@ -501,6 +515,8 @@ def main():
         # Without --branch or --base the run stays on the current branch.
         new_branch = bool(args.branch or args.base)
         branch = (args.branch or 'ai/' + tag) if new_branch else capture(['git', 'branch', '--show-current'], repo)
+        if new_branch and dirty:
+            raise Stop('Source has uncommitted changes, and --branch/--base switch branches; commit or stash them first.')
         if new_branch:
             try:
                 capture(['git', 'check-ref-format', '--branch', branch], repo)
@@ -510,9 +526,11 @@ def main():
                               cwd=repo, stdout=subprocess.DEVNULL).returncode == 0:
                 raise Stop(f'Branch {branch} already exists. Choose another name.')
         try:
-            base = capture(['git', 'rev-parse', '--verify', (args.base or 'HEAD') + '^{commit}'], repo)
+            head = capture(['git', 'rev-parse', '--verify', (args.base or 'HEAD') + '^{commit}'], repo)
         except Stop:
             raise Stop(f'Unknown base: {args.base}')
+        # Uncommitted work becomes the starting point: diffs and reviews then show only the run's changes.
+        base = worktree_tree(repo) if dirty else head
         if args.spec and not args.spec.is_file():
             raise Stop(f'Spec file not found: {args.spec}')
         validate_skills(config)
@@ -521,7 +539,7 @@ def main():
         if new_branch:
             capture(['git', 'switch', '-c', branch, base], repo)
         state = {'run': str(root), 'repo': str(repo), 'checkout': str(checkout),
-                 'base': base, 'branch': branch, 'task': args.task, 'config': config,
+                 'base': base, 'head': head, 'branch': branch, 'task': args.task, 'config': config,
                  'mode': 'bug' if args.bug else 'feature', 'round': 0, 'stage': 'setup',
                  'spec': bool(args.spec)}
         if args.spec:
@@ -529,7 +547,9 @@ def main():
         copy_skills(config, root)
         save(root / 'state.json', state)
         print(f'Run folder: {root}', flush=True)
-        print(f'Working in place on branch {branch or "(detached HEAD)"} at {base[:7]}.', flush=True)
+        print(f'Working in place on branch {branch or "(detached HEAD)"} at {head[:7]}.', flush=True)
+        if dirty:
+            print('Your uncommitted changes are the starting point; the review covers only what the run changes.', flush=True)
     with (root / 'run.lock').open('w') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

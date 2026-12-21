@@ -16,7 +16,7 @@ function Privacy() {
           accent="Cookies"
           lead="The short version: no ads, one analytics tool so we can see how the site is used, and we only keep what Court Vision needs to work."
         />
-        <p className="privacy-updated" data-enter style={enterDelay(1)}>Last updated: November 21, 2026</p>
+        <p className="privacy-updated" data-enter style={enterDelay(1)}>Last updated: December 20, 2026</p>
 
         <aside className="privacy-disclaimer" role="note" data-enter style={enterDelay(2)}>
           <p className="privacy-label">DISCLAIMER</p>
@@ -59,10 +59,11 @@ function Privacy() {
               <li><code>user</code> holds your account id, name, email and fantasy scoring setting, so we can show your profile.</li>
               <li><code>nba_favorites</code> is the list of players you've favourited.</li>
               <li><code>courtvision-theme</code> remembers whether you picked light or dark mode.</li>
+              <li><code>courtvision-home</code> remembers which days you opened a few sections, for two weeks, so your home page can show what you use most first. Only dates are saved. You can switch it off or reset it under Customize on the home page.</li>
             </ul>
             <p>
-              Logging out removes <code>authToken</code> and <code>user</code>. To clear the rest, clear this
-              site's data in your browser settings.
+              Logging out removes <code>authToken</code> and <code>user</code>. Reset on the home page clears the dates in{" "}
+              <code>courtvision-home</code>. To clear everything, clear this site's data in your browser settings.
             </p>
           </section>
 
@@ -141,7 +142,7 @@ function Privacy() {
               It happens straight away, you're signed out on every device, and it can't be undone.
             </p>
             <p>
-              Your favourites and light/dark choice live only in your browser, so they stay there until you clear
+              Your favourites, light/dark choice and home page order live only in your browser, so they stay there until you clear
               this site's data.
             </p>
           </section>

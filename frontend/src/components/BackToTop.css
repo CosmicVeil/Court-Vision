@@ -46,6 +46,14 @@
   outline-offset: 3px;
 }
 
+/* Phones have no margin to float in, where it covered card text: it sits at the end of the page. */
+@media (max-width: 600px) {
+  .back-to-top { position: static; display: none; margin: calc(var(--space) * 4) auto calc(var(--space) * 6); }
+  .back-to-top[data-visible] { display: grid; }
+  /* The Live Games dock floats over the end of the page; stay above it. */
+  #main-content:has(.sync-dock) ~ .back-to-top { margin-bottom: 6rem; }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .back-to-top:hover { border-color: var(--color-ember-orange); }
 }

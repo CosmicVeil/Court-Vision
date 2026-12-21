@@ -12,7 +12,7 @@ import StaleSlateNotice from '../components/StaleSlateNotice';
 import TiltCard from '../components/TiltCard';
 import { GAME_PICK_KINDS, GAME_PICK_STATS, gameStat } from '../config/gamePredictionStats';
 import { buildApiUrl } from '../config/api';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import { formatSlateDate, formatTipoff, getDayTabs, getPickLine } from '../utils/gamePredictions';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
@@ -32,11 +32,13 @@ export default function GameRecommendations() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const token = getAuthToken();
     const query = day ? `?${new URLSearchParams({ date: day })}` : '';
     fetch(buildApiUrl(`game-recommendations${query}`), { signal: controller.signal, headers: authHeaders() })
       .then(async response => {
+        if (controller.signal.aborted) return;
         if (response.status === 401) {
-          clearAuth();
+          expireSession(token);
           setNeedsAuth(true);
           return;
         }

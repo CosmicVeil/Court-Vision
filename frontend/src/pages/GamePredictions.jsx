@@ -17,7 +17,7 @@ import useFlip from '../hooks/useFlip';
 import useListQuery from '../hooks/useListQuery';
 import { GAME_PREDICTION_STATS } from '../config/gamePredictionStats';
 import { buildApiUrl } from '../config/api';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import {
   formatDayLabel, formatLine, formatSlateDate, formatSlateRange, formatTipoff, getDayTabs, getGameCardStats,
   getGamePredictionsHeroStats, groupGamesByDay, sortStatKey, teamsForGames, todayInEastern,
@@ -62,6 +62,7 @@ export default function GamePredictions() {
     if (day) params.append('date', day);
 
     setLoading(true);
+    const token = getAuthToken();
     fetch(buildApiUrl(`game-predictions?${params}`), { signal: controller.signal, headers: authHeaders() })
       .then(async response => {
         if (response.status === 503) {
@@ -74,11 +75,8 @@ export default function GamePredictions() {
         setData(body);
         setUnavailable(false);
         setError(null);
-        if (body.preview && isAuthenticated()) {
-          // A stored token the server rejected has expired: drop it and ask to sign in again.
-          clearAuth();
-          setSessionExpired(true);
-        }
+        // A stored token the server rejected has expired: drop it and ask to sign in again.
+        if (body.preview && expireSession(token)) setSessionExpired(true);
       })
       .catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });

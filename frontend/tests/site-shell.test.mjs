@@ -169,26 +169,28 @@ test('a background logout response cannot clear a newly signed-in session', asyn
   assert.deepEqual(getUser(), nextUser);
 });
 
-test('header logout closes the menu, clears its avatar and navigates without waiting on the network', () => {
+test('header logout closes the menu, ends the session and navigates without waiting on the network', () => {
   const header = readSource('SiteHeader.jsx');
   const handler = header.match(/const handleLogout = ([\s\S]*?);\n\n/)[1];
   const effects = [];
   // Run the actual handler with a never-settling logout, including when already home.
-  const handleLogout = new Function('setDropdownOpen', 'logout', 'setUser', 'navigate', `return ${handler}`)(
+  const handleLogout = new Function('setDropdownOpen', 'logout', 'navigate', `return ${handler}`)(
     open => effects.push(['dropdown', open]),
     () => { effects.push(['logout']); return new Promise(() => {}); },
-    user => effects.push(['user', user]),
     route => effects.push(['navigate', route]),
   );
   handleLogout();
-  assert.deepEqual(effects, [['dropdown', false], ['logout'], ['user', null], ['navigate', '/']]);
+  assert.deepEqual(effects, [['dropdown', false], ['logout'], ['navigate', '/']]);
+  // The avatar follows the session logout() ends (see session.test.mjs).
+  assert.match(header, /const \{ user \} = useSession\(\);/);
 });
 
 test('profile dropdown remains mounted and inert when closed, preserving content until reopened', () => {
   const header = readSource('SiteHeader.jsx');
   assert.doesNotMatch(header, /dropdownOpen &&\s*\(/);
   assert.match(header, /className={`profile-dropdown \$\{dropdownOpen \? 'open' : ''\}`}\s+inert={!dropdownOpen}/);
-  assert.match(header, /if \(!dropdownOpen\) setDropdownUser\(user\)/);
+  // Live while open, frozen once it starts closing. The behaviour itself is tested in session.test.mjs.
+  assert.match(header, /if \(dropdownOpen && dropdownUser !== user\) setDropdownUser\(user\);/);
   const panel = header.slice(header.indexOf('className={`profile-dropdown'));
   assert.match(panel, /\{dropdownUser \? \(/);
   for (const field of ['first_name', 'last_name', 'email']) {
