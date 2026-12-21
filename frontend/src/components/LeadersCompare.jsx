@@ -1,6 +1,8 @@
+import { Link } from 'react-router-dom';
 import PlayerHeadshot from './PlayerHeadshot';
 import TeamLogo from './TeamLogo';
 import { shortName } from '../utils/leaders';
+import { playerPath } from '../utils/playerPage';
 
 /**
  * Head-to-head leaders, ESPN style: the away player's face, name and number on the left,
@@ -10,7 +12,7 @@ import { shortName } from '../utils/leaders';
 function Side({ player, align }) {
   if (!player) return <div className={`lead-side is-${align} is-empty`} />;
   return (
-    <div className={`lead-side is-${align}`}>
+    <Link to={playerPath({ id: player.playerId, name: player.name })} className={`lead-side is-${align}`}>
       <PlayerHeadshot playerId={player.playerId} name={player.name} className="lead-face" />
       <div className="lead-info">
         <span className="lead-name">
@@ -20,7 +22,7 @@ function Side({ player, align }) {
         </span>
         {player.sub ? <span className="lead-sub">{player.sub}</span> : null}
       </div>
-    </div>
+    </Link>
   );
 }
 

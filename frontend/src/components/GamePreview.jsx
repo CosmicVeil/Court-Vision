@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
+import GameProjections from './GameProjections';
 import LeadersCompare from './LeadersCompare';
 import StatCompare from './StatCompare';
 import TeamLogo from './TeamLogo';
 import { teamNickname } from '../utils/broadcast';
 import { seasonLeaderRows } from '../utils/leaders';
 import { getGameDetailPath, formatGameTime } from '../utils/liveGames';
+import { playerPath } from '../utils/playerPage';
 import {
-  PREVIEW_STAT_ROWS, estimateMatchup, formatShortDate, injuryRows, lastGames, seasonSeries,
-  standingsWindows, teamAverages,
+  PREVIEW_STAT_ROWS, estimateMatchup, findStanding, formatShortDate, injuryRows, lastGames, leagueAverage,
+  predictScore, seasonSeries, standingsWindows, teamAverages, winChanceFromMargin,
 } from '../utils/preview';
 import { buildTeamEndpoint, formatScore, getTeamPath, summarizeGames } from '../utils/team';
 import { matchupColors } from '../utils/teamColors';
@@ -61,7 +63,16 @@ function PreviewBody({ game, away, home, standings }) {
   const homeTri = game.home.tricode;
   const { away: awayColor, home: homeColor } = matchupColors(awayTri, homeTri);
 
-  const matchup = useMemo(() => estimateMatchup(away.record, home.record), [away, home]);
+  // One model for both numbers: the predicted score, and the win chance from its margin, so they
+  // can never disagree. Without scoring in the standings it falls back to the records-only estimate.
+  const score = useMemo(() => predictScore(
+    findStanding(standings, awayTri), findStanding(standings, homeTri), leagueAverage(standings),
+  ), [standings, awayTri, homeTri]);
+  const matchup = useMemo(() => (score ? winChanceFromMargin(score.margin) : estimateMatchup(away.record, home.record)),
+    [score, away, home]);
+  // Games opened from this page carry it as the place their back button returns to.
+  const location = useLocation();
+  const backState = { backTo: location.pathname, backLabel: `${awayTri} @ ${homeTri}` };
   const leaderRows = useMemo(() => seasonLeaderRows(away.roster, home.roster), [away, home]);
   const statRows = useMemo(() => {
     const gamesOf = team => (Number(team.record?.wins) || 0) + (Number(team.record?.losses) || 0);
@@ -79,17 +90,21 @@ function PreviewBody({ game, away, home, standings }) {
     <div className="gp">
       <section className="gc-card">
         <h3 className="gc-card-title">Matchup predictor</h3>
-        <Predictor matchup={matchup} awayTri={awayTri} homeTri={homeTri} awayColor={awayColor} homeColor={homeColor} />
+        <Predictor matchup={matchup} score={score} awayTri={awayTri} homeTri={homeTri} awayColor={awayColor} homeColor={homeColor} />
       </section>
 
       <section className="gc-card">
         <h3 className="gc-card-title">Game information</h3>
-        <GameInfo game={game} away={away} home={home} series={series} />
+        <GameInfo game={game} away={away} home={home} series={series} backState={backState} />
       </section>
 
       <section className="gc-card gp-wide">
         <LeadersCompare rows={leaderRows} awayTricode={awayTri} homeTricode={homeTri}
           title="Season leaders" middle="Avg. per game" />
+      </section>
+
+      <section className="gc-card gp-wide">
+        <GameProjections gameId={game.gameId} awayTri={awayTri} homeTri={homeTri} />
       </section>
 
       <section className="gc-card">
@@ -100,8 +115,8 @@ function PreviewBody({ game, away, home, standings }) {
       <section className="gc-card">
         <h3 className="gc-card-title">Last five games</h3>
         <div className="gp-last">
-          <LastFive team={away} tricode={awayTri} />
-          <LastFive team={home} tricode={homeTri} />
+          <LastFive team={away} tricode={awayTri} backState={backState} />
+          <LastFive team={home} tricode={homeTri} backState={backState} />
         </div>
       </section>
 
@@ -126,7 +141,7 @@ function PreviewBody({ game, away, home, standings }) {
 }
 
 // ESPN's donut: each side's share of the ring in its own colour, the two logos in the middle.
-function Predictor({ matchup, awayTri, homeTri, awayColor, homeColor }) {
+function Predictor({ matchup, score, awayTri, homeTri, awayColor, homeColor }) {
   const R = 52;
   const C = 2 * Math.PI * R;
   const awayLead = matchup.away >= matchup.home;
@@ -148,12 +163,26 @@ function Predictor({ matchup, awayTri, homeTri, awayColor, homeColor }) {
         <b data-numeric>{matchup.home}%</b>
         <span>{homeTri}</span>
       </div>
-      <p className="gp-note gp-predictor-note">CourtVision estimate from season records and home court. Not ESPN&rsquo;s model.</p>
+      {score && (
+        <div className="gp-predicted" aria-label={`Predicted score: ${awayTri} ${score.away}, ${homeTri} ${score.home}`}>
+          <span className="gp-predicted-label">Predicted score</span>
+          <span className="gp-predicted-line" data-numeric>
+            <span className={score.away > score.home ? 'is-lead' : ''}>{awayTri} {score.away}</span>
+            <span className="gp-predicted-dash">–</span>
+            <span className={score.home > score.away ? 'is-lead' : ''}>{score.home} {homeTri}</span>
+          </span>
+        </div>
+      )}
+      <p className="gp-note gp-predictor-note">
+        {score
+          ? 'CourtVision estimate from each team’s points scored and allowed per game, plus home court. Not ESPN’s model.'
+          : 'CourtVision estimate from season records and home court. Not ESPN’s model.'}
+      </p>
     </div>
   );
 }
 
-function GameInfo({ game, away, home, series }) {
+function GameInfo({ game, away, home, series, backState }) {
   const awaySplit = summarizeGames(away.games);
   const homeSplit = summarizeGames(home.games);
   const time = formatGameTime(game.gameTime);
@@ -175,7 +204,7 @@ function GameInfo({ game, away, home, series }) {
         <ul className="gp-series">
           {series.meetings.map(meeting => (
             <li key={meeting.game_id}>
-              <Link to={getGameDetailPath(meeting.game_id)}>
+              <Link to={getGameDetailPath(meeting.game_id)} state={backState}>
                 <span>{formatShortDate(meeting.date)}</span>
                 <span className={`gp-result is-${meeting.result}`}>{meeting.result}</span>
                 <span data-numeric>{formatScore(meeting)}</span>
@@ -188,7 +217,7 @@ function GameInfo({ game, away, home, series }) {
   );
 }
 
-function LastFive({ team, tricode }) {
+function LastFive({ team, tricode, backState }) {
   const games = lastGames(team.games);
   return (
     <div className="gp-lastteam">
@@ -197,7 +226,7 @@ function LastFive({ team, tricode }) {
         <ul>
           {games.map(game => (
             <li key={game.game_id}>
-              <Link to={getGameDetailPath(game.game_id)}>
+              <Link to={getGameDetailPath(game.game_id)} state={backState}>
                 <span className="gp-date">{formatShortDate(game.date)}</span>
                 <span className="gp-opp">{game.is_home ? 'vs' : '@'} <TeamLogo tricode={game.opponent} />{game.opponent}</span>
                 <span className={`gp-result is-${game.result}`}>{game.result}</span>
@@ -222,7 +251,10 @@ function Injuries({ roster, tricode }) {
           <tbody>
             {rows.map(row => (
               <tr key={row.id || row.name}>
-                <td>{row.name}{row.position && <span className="gp-pos"> {row.position}</span>}</td>
+                <td>
+                  <Link to={playerPath({ id: row.id, name: row.name })} className="gp-player-link">{row.name}</Link>
+                  {row.position && <span className="gp-pos"> {row.position}</span>}
+                </td>
                 <td><span className={`gp-status is-${row.status.toLowerCase()}`}>{row.status}</span>{row.detail && <span className="gp-detail"> {row.detail}</span>}</td>
                 <td data-numeric>{row.returnDate || '–'}</td>
               </tr>
@@ -243,7 +275,10 @@ function StandingsTable({ table }) {
         <tbody>
           {table.rows.map((row, index) => (
             <tr key={row.tricode} className={`${row.highlight ? 'is-highlight' : ''} ${index > 0 && row.rank !== table.rows[index - 1].rank + 1 ? 'has-gap' : ''}`}>
-              <td><span className="gp-rank" data-numeric>{row.rank}</span><TeamLogo tricode={row.tricode} />{row.team}</td>
+              <td>
+                <span className="gp-rank" data-numeric>{row.rank}</span>
+                <Link to={getTeamPath(row.tricode)} className="gp-team-link"><TeamLogo tricode={row.tricode} />{row.team}</Link>
+              </td>
               <td data-numeric>{row.wins}</td>
               <td data-numeric>{row.losses}</td>
               <td data-numeric>{Number(row.pct).toFixed(3).replace(/^0/, '')}</td>

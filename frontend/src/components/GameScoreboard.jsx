@@ -24,7 +24,8 @@ function marginLabel(game) {
 }
 
 // The game page hero: both teams, the score, and where the game stands.
-export default function GameScoreboard({ game, scoreChanges }) {
+// `back` ({ to, label }) replaces "All games" when the page was opened from another game's page.
+export default function GameScoreboard({ game, scoreChanges, back = null }) {
   const status = Number(game.status);
   const isFuture = status === STATUS_SCHEDULED;
   const away = Number(game.away?.score) || 0;
@@ -38,7 +39,7 @@ export default function GameScoreboard({ game, scoreChanges }) {
   return (
     <div className="scoreboard" style={{ '--tint-away': tint.away, '--tint-home': tint.home }}>
       <div className="scoreboard-meta">
-        <Link to="/games" className="back-to-home">← ALL GAMES</Link>
+        <Link to={back?.to || '/games'} className="back-to-home">← {back ? `BACK TO ${back.label}` : 'ALL GAMES'}</Link>
         <span className={`scoreboard-status ${status === STATUS_LIVE ? 'is-live' : ''}`} data-slot="eyebrow">
           {status === STATUS_LIVE && <span className="pulse-dot" />}
           <span data-numeric>{statusLabel(game)}</span>

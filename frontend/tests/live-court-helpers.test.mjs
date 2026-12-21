@@ -262,3 +262,47 @@ test('matchup colours stay readable on the dark page and never match each other'
   assert.ok(colors.colorDistance('#000000', '#ffffff') > 400);
   assert.doesNotThrow(() => colors.matchupColors('???', undefined));
 });
+
+// ---- score prediction (review: "score predictions for both teams") ----
+
+test('league average is the mean points per game over both conferences, ignoring missing rows', () => {
+  const standings = { east: [{ ppg: 110 }, { ppg: 114 }], west: [{ ppg: 112 }, { ppg: null }] };
+  assert.equal(preview.leagueAverage(standings), 112);
+  assert.equal(preview.leagueAverage({ east: [{ ppg: null }], west: [] }), null);
+  assert.equal(preview.leagueAverage(undefined), null);
+  assert.deepEqual(preview.findStanding({ east: [{ tricode: 'PHI', ppg: 1 }], west: [] }, 'PHI'), { tricode: 'PHI', ppg: 1 });
+  assert.equal(preview.findStanding({ east: [], west: [] }, 'PHI'), null);
+});
+
+test('predicted score: offence plus the opponent\'s defence minus the league average, with home court', () => {
+  // 76ers at Hornets on Dec 21, 2026: the line was PHI -1.5, total 214.5.
+  const phi = { ppg: 111.3, opp_ppg: 112.1 };
+  const cha = { ppg: 103.8, opp_ppg: 108.9 };
+  const score = preview.predictScore(phi, cha, 112.7);
+  assert.deepEqual(score, { away: 106, home: 104, margin: -1.8 }); // PHI by 1.8, close to the line
+  // Two identical teams: the home side wins by exactly the home-court edge.
+  const even = { ppg: 112, opp_ppg: 112 };
+  assert.deepEqual(preview.predictScore(even, even, 112), { away: 111, home: 113, margin: 2.5 });
+  assert.equal(preview.predictScore(phi, { ppg: null, opp_ppg: 108 }, 112.7), null, 'a missing number means no prediction');
+  assert.equal(preview.predictScore(phi, cha, null), null);
+});
+
+test('win chance follows the predicted margin, so the donut agrees with the score', () => {
+  assert.deepEqual(preview.winChanceFromMargin(0), { away: 50, home: 50 });
+  const close = preview.winChanceFromMargin(-2.2);
+  assert.ok(close.away > 50 && close.away < 60, `a 2-point favourite is only a slight favourite, got ${close.away}`);
+  assert.ok(preview.winChanceFromMargin(12).home > 80, 'a 12-point favourite usually wins');
+  assert.equal(preview.winChanceFromMargin(5).home + preview.winChanceFromMargin(5).away, 100);
+  assert.deepEqual(preview.winChanceFromMargin(undefined), { away: 50, home: 50 });
+});
+
+test('projections are split by team and ordered by projected points', () => {
+  const rows = [
+    { name: 'A', team: 'PHI', predicted_pts: 10 }, { name: 'B', team: 'CHA', predicted_pts: 18 },
+    { name: 'C', team: 'PHI', predicted_pts: 24 }, { name: 'D', team: 'BOS', predicted_pts: 30 },
+  ];
+  const split = preview.projectionsByTeam(rows, 'PHI', 'CHA');
+  assert.deepEqual(split.away.map(row => row.name), ['C', 'A']);
+  assert.deepEqual(split.home.map(row => row.name), ['B']);
+  assert.deepEqual(preview.projectionsByTeam(undefined, 'PHI', 'CHA'), { away: [], home: [] });
+});

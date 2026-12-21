@@ -117,3 +117,57 @@ export function standingsWindows(standings, tricodes, radius = 2) {
     }];
   });
 }
+
+// ---- score prediction ----
+//
+// Additive team ratings, the simplest model that uses both ends of the floor:
+//   a team's points ≈ its points per game + what the opponent allows per game − the league average
+// (a good offence against a leaky defence scores above both averages; the league average is
+// subtracted once because it is counted in both). Home court is worth about 2.5 points, split
+// evenly: +1.25 for the home side, −1.25 for the visitors.
+//
+// The win chance then comes from the predicted margin, so the donut and the score always agree.
+// NBA final margins spread about 12 points either side of the prediction (one standard deviation).
+const HOME_COURT_POINTS = 2.5;
+const MARGIN_SPREAD = 12;
+
+const perGame = value => (value === null || value === undefined || value === '' ? NaN : Number(value));
+
+/** Points per game across every team in the standings, or null when the standings carry no scoring. */
+export function leagueAverage(standings) {
+  const values = [...(standings?.east || []), ...(standings?.west || [])]
+    .map(row => perGame(row.ppg)).filter(Number.isFinite);
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+}
+
+/** A team's row in either conference. */
+export const findStanding = (standings, tricode) =>
+  [...(standings?.east || []), ...(standings?.west || [])].find(row => row.tricode === tricode) || null;
+
+/** Predicted final score from the two standings rows, or null when any number is missing. */
+export function predictScore(awayRow, homeRow, league) {
+  const numbers = [awayRow?.ppg, awayRow?.opp_ppg, homeRow?.ppg, homeRow?.opp_ppg, league].map(perGame);
+  if (!numbers.every(Number.isFinite)) return null;
+  const [awayPpg, awayOpp, homePpg, homeOpp] = numbers;
+  const away = awayPpg + homeOpp - league - HOME_COURT_POINTS / 2;
+  const home = homePpg + awayOpp - league + HOME_COURT_POINTS / 2;
+  return { away: Math.round(away), home: Math.round(home), margin: round1(home - away) };
+}
+
+/**
+ * Each side's win chance (in %) from the home side's predicted margin. The normal curve's
+ * cumulative chance, using the logistic shortcut 1 / (1 + e^(−1.702·z)), which is within 1% of it.
+ */
+export function winChanceFromMargin(homeMargin) {
+  const z = Number(homeMargin) / MARGIN_SPREAD;
+  const home = round1(100 / (1 + Math.exp(-1.702 * (Number.isFinite(z) ? z : 0))));
+  return { away: round1(100 - home), home };
+}
+
+/** /api/game-predictions rows for one game, split by team and ordered by projected points. */
+export function projectionsByTeam(rows, awayTricode, homeTricode) {
+  const side = tricode => (rows || [])
+    .filter(row => row?.team === tricode)
+    .sort((a, b) => (Number(b.predicted_pts) || 0) - (Number(a.predicted_pts) || 0));
+  return { away: side(awayTricode), home: side(homeTricode) };
+}

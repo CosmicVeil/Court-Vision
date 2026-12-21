@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
 import { BoxScore, QuarterTable } from '../components/GameBoxScore';
 import CourtView from '../components/CourtView';
@@ -58,6 +58,11 @@ export default function LiveGameDetail() {
   // null = the default for this game's state (see activeTab below); a click sets it.
   const [tab, setTab] = useState(null);
   const navigate = useNavigate();
+  // A game opened from another game's preview (its last five, its season series) goes back there.
+  const { state: routeState } = useLocation();
+  const back = typeof routeState?.backTo === 'string' && routeState.backTo.startsWith('/games/')
+    ? { to: routeState.backTo, label: String(routeState.backLabel || 'PREVIOUS GAME').toUpperCase() }
+    : null;
   // Dev-only replay mode: ?replay=1 plays a finished game back on the Live Court tab.
   // import.meta.env.DEV is false in production builds, so the flag does nothing there.
   const [searchParams] = useSearchParams();
@@ -148,7 +153,7 @@ export default function LiveGameDetail() {
     <div className="lg-page lg-detail-page">
       {ready ? (
         <section className="lg-hero detail-hero" ref={heroRef}>
-          <GameScoreboard game={game} scoreChanges={scoreChanges} />
+          <GameScoreboard game={game} scoreChanges={scoreChanges} back={back} />
           {leaders.length > 0 && (
             <dl className="detail-leaders" data-slot="stat-strip">
               {leaders.map((leader, index) => (
