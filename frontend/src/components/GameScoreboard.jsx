@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED, formatGameTime, formatPeriod } from '../utils/liveGames';
 import { getTeamPath } from '../utils/team';
+import { matchupColors } from '../utils/teamColors';
 
 function statusLabel(game) {
   const status = Number(game.status);
@@ -29,12 +30,13 @@ export default function GameScoreboard({ game, scoreChanges }) {
   const away = Number(game.away?.score) || 0;
   const home = Number(game.home?.score) || 0;
   const leading = isFuture || away === home ? null : away > home ? 'away' : 'home';
+  const tint = matchupColors(game.away?.tricode, game.home?.tricode);
   const spoken = isFuture
     ? `${game.away.city} ${game.away.name} at ${game.home.city} ${game.home.name}`
     : `${game.away.city} ${game.away.name} ${away}, ${game.home.city} ${game.home.name} ${home}`;
 
   return (
-    <div className="scoreboard">
+    <div className="scoreboard" style={{ '--tint-away': tint.away, '--tint-home': tint.home }}>
       <div className="scoreboard-meta">
         <Link to="/games" className="back-to-home">← ALL GAMES</Link>
         <span className={`scoreboard-status ${status === STATUS_LIVE ? 'is-live' : ''}`} data-slot="eyebrow">

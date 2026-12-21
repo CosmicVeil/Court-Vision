@@ -113,7 +113,8 @@ def get_past():
 @bp.route('/<string:game_id>/playbyplay', methods=['GET'])
 def get_game_playbyplay(game_id):
     try:
-        data = get_playbyplay(game_id)
+        # ?upto=N is for the dev replay mode (CourtView ?replay=1); normal callers omit it.
+        data = get_playbyplay(game_id, upto=request.args.get('upto', type=int))
         return jsonify(data), 200
     except Exception as e:
         print(f"Error fetching play-by-play for {game_id}: {e}")

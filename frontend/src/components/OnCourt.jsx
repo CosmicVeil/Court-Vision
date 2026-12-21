@@ -1,4 +1,6 @@
 import PlayerHeadshot from './PlayerHeadshot';
+import TeamLogo from './TeamLogo';
+import { shortName } from '../utils/leaders';
 import { kitColor } from '../utils/teamColors';
 import { teamNickname } from '../utils/broadcast';
 import { TEAMS } from '../utils/team';
@@ -40,8 +42,9 @@ function TeamColumn({ side, tricode, players, hasBall }) {
     <div className={`oncourt-team side-${side} ${hasBall ? 'has-ball' : ''}`}
       style={{ '--team': color }}>
       <div className="oncourt-head">
+        <TeamLogo tricode={tricode} className="oncourt-logo" />
         <span className="oncourt-tri">{full}</span>
-        {hasBall && <span className="oncourt-ball">Possession</span>}
+        {hasBall && <span className="oncourt-ball"><span className="oncourt-ball-dot" />Ball</span>}
       </div>
       {players.length ? (
         <table className="oncourt-table">
@@ -62,7 +65,10 @@ function TeamColumn({ side, tricode, players, hasBall }) {
                   <span className="oncourt-player">
                     <PlayerHeadshot playerId={player.playerId} name={player.name} />
                     <span className="oncourt-id">
-                      <span className="oncourt-name">{player.name}</span>
+                      <span className="oncourt-name">
+                        <span className="oncourt-name-full">{player.name}</span>
+                        <span className="oncourt-name-short" aria-hidden="true">{shortName(player.name)}</span>
+                      </span>
                       <span className="oncourt-meta">
                         {player.jersey ? `#${player.jersey}` : ''}
                         {player.jersey && player.position ? ' · ' : ''}

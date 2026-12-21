@@ -1,3 +1,5 @@
+import { getTeamColor } from './team.js';
+
 /**
  * Primary team colours keyed by tricode, used to colour shot dots and ticker
  * accents. Values are the teams' primary brand hex. A neutral fallback keeps
@@ -76,4 +78,32 @@ export function shotKitColor(tricode, side) {
   const tri = String(tricode || '').toUpperCase();
   if (side === 'away' && AWAY_ON_COURT[tri]) return AWAY_ON_COURT[tri];
   return kitColor(tri, side);
+}
+
+// ---- colours for charts and bars on the page background (not the court) ----
+
+const channels = hex => {
+  const value = String(hex || '').replace('#', '');
+  return [0, 2, 4].map(i => parseInt(value.slice(i, i + 2), 16) || 0);
+};
+
+/** How far apart two #rrggbb colours are, 0 (same) to ~441 (black vs white). */
+export function colorDistance(a, b) {
+  const [ar, ag, ab] = channels(a);
+  const [br, bg, bb] = channels(b);
+  return Math.hypot(ar - br, ag - bg, ab - bb);
+}
+
+const CLASH = 70;
+const NEUTRAL = '#c9ced6';
+
+/**
+ * One colour per team for bars, donuts and win charts. These sit on the dark page, so they use each
+ * team's brighter display colour (navy and purple kits would vanish). When the two are too alike
+ * (76ers at Knicks, Pistons at Rockets), home turns neutral grey so the two sides stay distinguishable.
+ */
+export function matchupColors(awayTricode, homeTricode) {
+  const away = getTeamColor(awayTricode);
+  const home = getTeamColor(homeTricode);
+  return { away, home: colorDistance(away, home) < CLASH ? NEUTRAL : home };
 }

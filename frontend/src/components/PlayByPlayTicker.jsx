@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import PlayerHeadshot from './PlayerHeadshot';
+import TeamLogo from './TeamLogo';
 import { describePlay } from '../utils/broadcast';
 
 /**
- * Compact ESPN-style play list. Each row leads with the team logo, then the
+ * ESPN-style play list, newest first. Each row leads with the team logo, then the
  * event (+2 Points, Rebound, Substitution). Scoring, assist, rebound, steal
- * and block rows also pop a face with the stat. "Full play-by-play" opens the
- * whole feed; the court stays above it.
+ * and block rows also show a face with the stat. A new play fades in at the top
+ * (no bounce); older plays load PAGE at a time.
  */
-const PREVIEW_COUNT = 6;
+const PAGE = 30;
 
 export default function PlayByPlayTicker({ plays = [], isLive = false }) {
-  const [full, setFull] = useState(false);
-  const [popId, setPopId] = useState(null);
+  const [shown, setShown] = useState(PAGE);
+  const [freshId, setFreshId] = useState(null);
   const lastId = useRef(null);
   const ready = useRef(false);
 
@@ -29,8 +30,8 @@ export default function PlayByPlayTicker({ plays = [], isLive = false }) {
     if (newest === lastId.current) return undefined;
     lastId.current = newest;
     if (!isLive) return undefined;
-    setPopId(newest);
-    const timer = setTimeout(() => setPopId(null), 1600);
+    setFreshId(newest);
+    const timer = setTimeout(() => setFreshId(null), 900);
     return () => clearTimeout(timer);
   }, [plays, isLive]);
 
@@ -38,30 +39,30 @@ export default function PlayByPlayTicker({ plays = [], isLive = false }) {
     return <div className="pbp-empty">No play-by-play available for this game yet.</div>;
   }
 
-  const visible = full ? ordered : ordered.slice(0, PREVIEW_COUNT);
+  const visible = ordered.slice(0, shown);
 
   return (
     <div className="pbp">
       <ol className="pbp-espn-list">
         {visible.map(play => (
-          <PlayRow key={play.id} play={play} pop={play.id === popId} />
+          <PlayRow key={play.id} play={play} fresh={play.id === freshId} />
         ))}
       </ol>
-      {ordered.length > PREVIEW_COUNT && (
-        <button type="button" className="pbp-full" onClick={() => setFull(open => !open)}>
-          {full ? 'Hide full play-by-play' : 'Full play-by-play'}
+      {ordered.length > shown && (
+        <button type="button" className="pbp-full" onClick={() => setShown(count => count + PAGE)}>
+          Show older plays ({ordered.length - shown} more)
         </button>
       )}
     </div>
   );
 }
 
-function PlayRow({ play, pop }) {
+function PlayRow({ play, fresh }) {
   const title = eventTitle(play);
   const chips = statChips(play);
   return (
-    <li className={`pbp-espn ${pop ? 'is-pop' : ''} cat-${play.category || 'event'}`}>
-      <TeamLogo tricode={play.team} />
+    <li className={`pbp-espn ${fresh ? 'is-new' : ''} cat-${play.category || 'event'}`}>
+      <TeamLogo tricode={play.team} className="pbp-logo" />
       <div className="pbp-espn-body">
         <div className="pbp-espn-top">
           <span className="pbp-espn-title">{title}</span>
@@ -74,7 +75,7 @@ function PlayRow({ play, pop }) {
         {chips.length > 0 && (
           <div className="pbp-faces">
             {chips.map(chip => (
-              <span key={chip.label} className={`pbp-face ${pop ? 'is-pop' : ''}`}>
+              <span key={chip.label} className="pbp-face">
                 <PlayerHeadshot playerId={chip.playerId} name={chip.name} />
                 <span>
                   <span className="pbp-face-name">{chip.name}</span>
@@ -90,12 +91,6 @@ function PlayRow({ play, pop }) {
       )}
     </li>
   );
-}
-
-function TeamLogo({ tricode }) {
-  if (!tricode) return <span className="pbp-logo pbp-logo-empty" aria-hidden="true" />;
-  const src = `https://a.espncdn.com/i/teamlogos/nba/500/${tricode.toLowerCase()}.png`;
-  return <img className="pbp-logo" src={src} alt="" />;
 }
 
 function eventTitle(play) {

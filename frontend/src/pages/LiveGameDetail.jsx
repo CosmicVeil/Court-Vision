@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
 import { BoxScore, QuarterTable } from '../components/GameBoxScore';
 import CourtView from '../components/CourtView';
@@ -55,8 +55,13 @@ export default function LiveGameDetail() {
   const [notFound, setNotFound] = useState(false);
   const [scoreChanges, setScoreChanges] = useState({});
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [tab, setTab] = useState('box');
+  // null = the default for this game's state (see activeTab below); a click sets it.
+  const [tab, setTab] = useState(null);
   const navigate = useNavigate();
+  // Dev-only replay mode: ?replay=1 plays a finished game back on the Live Court tab.
+  // import.meta.env.DEV is false in production builds, so the flag does nothing there.
+  const [searchParams] = useSearchParams();
+  const replay = Boolean(import.meta.env?.DEV) && searchParams.get('replay') === '1';
   const gameStatusRef = useRef(null);
   const gameRequestsRef = useRef(new Set());
   const previousGameRef = useRef(null);
@@ -127,11 +132,15 @@ export default function LiveGameDetail() {
     navigate(playerPath(selected), { state: { player: selected } });
   }, [navigate]);
 
-  useEffect(() => { setTab('box'); }, [gameId]);
+  useEffect(() => { setTab(null); }, [gameId, replay]);
 
   const ready = !loading && !notFound && !error && game;
-  const leaders = ready ? getGameLeaders(game) : [];
+  // Before tip-off the preview's season-leaders card does this job (from current averages), so the strip waits for game stats.
+  const leaders = ready && Number(game.status) !== STATUS_SCHEDULED ? getGameLeaders(game) : [];
   const isLive = Number(game?.status) === STATUS_LIVE;
+  // Live and upcoming games open on the court (the preview before tip-off); finished games on the box score.
+  const activeTab = tab ?? (replay || Number(game?.status) !== STATUS_FINAL ? 'court' : 'box');
+  const courtLabel = Number(game?.status) === STATUS_SCHEDULED ? 'PREVIEW' : 'LIVE COURT';
   const teams = game ? { home: game.home?.tricode, away: game.away?.tricode } : {};
 
   return (
@@ -172,13 +181,13 @@ export default function LiveGameDetail() {
         ) : game && (
           <div className="lg-detail-card detail-body">
             <PillNav className="lg-tabs detail-tabs" label="Game detail view" idPrefix="detail"
-              panelId="detail-panel" value={tab} onChange={setTab}
+              panelId="detail-panel" value={activeTab} onChange={setTab}
               items={[
+                { id: 'court', label: <span className="lg-tab-label">{courtLabel}</span> },
                 { id: 'box', label: <span className="lg-tab-label">BOX SCORE</span> },
-                { id: 'court', label: <span className="lg-tab-label">LIVE COURT</span> },
               ]} />
-            <div id="detail-panel" role="tabpanel" aria-labelledby={`detail-tab-${tab}`}>
-              {tab === 'box' ? (
+            <div id="detail-panel" role="tabpanel" aria-labelledby={`detail-tab-${activeTab}`}>
+              {activeTab === 'box' ? (
                 <>
                   {Number(game.status) !== STATUS_SCHEDULED && <PeriodMomentum game={game} />}
                   <section className="detail-section detail-boxscore">
@@ -187,16 +196,16 @@ export default function LiveGameDetail() {
                   </section>
                 </>
               ) : (
-                <section className="detail-section detail-court">
-                  <h2 className="detail-section-title">Live court</h2>
-                  <CourtView gameId={gameId} status={game.status} teams={teams} />
+                <section className="detail-court">
+                  <h2 className="visually-hidden">{courtLabel === 'PREVIEW' ? 'Game preview' : 'Live court'}</h2>
+                  <CourtView gameId={gameId} status={game.status} teams={teams} game={game} replay={replay} />
                 </section>
               )}
             </div>
           </div>
         )}
       </main>
-      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}:${tab}`} />
+      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}:${activeTab}`} />
       {ready && Number(game.status) !== STATUS_FINAL && (
         <SyncDock watchRef={heroRef} label={isLive ? 'LIVE' : 'PRE-GAME'} live={isLive}
           lastUpdated={lastUpdated} intervalMs={LIVE_GAMES_REFRESH_MS} onRefresh={() => requestGame(true)} />

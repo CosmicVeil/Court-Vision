@@ -944,8 +944,12 @@ def _derive_possession(plays: List[Dict], home_tri: str, away_tri: str) -> str:
     return ""
 
 
-def get_playbyplay(game_id: str) -> Dict:
+def get_playbyplay(game_id: str, upto: Optional[int] = None) -> Dict:
     """Return play-by-play feed and shot chart data for a game from ESPN.
+
+    upto: dev replay mode only. Keep just the first *upto* raw plays, so a finished
+    game can be played back as if live. The cut happens before parsing, so on-court
+    players and possession are correct as of that play. Team stats stay final.
 
     Shape:
       {
@@ -996,6 +1000,9 @@ def get_playbyplay(game_id: str) -> Dict:
     starters = _starters_from_boxscore(data, home_tri, away_tri)
 
     raw_plays = data.get("plays") or []
+    total_plays = len(raw_plays)
+    if upto is not None:
+        raw_plays = raw_plays[:max(upto, 0)]
     if not raw_plays:
         return {**empty, "available": False, "teams": {"home": home_tri, "away": away_tri},
                 "starters": starters, "onCourt": starters, "possession": ""}
@@ -1043,6 +1050,7 @@ def get_playbyplay(game_id: str) -> Dict:
         "onCourt": on_court,
         "possession": possession,
         "teamStats": _team_box_stats(data, home_tri, away_tri),
+        "totalPlays": total_plays,  # lets replay mode know when it has reached the end
     }
 
 

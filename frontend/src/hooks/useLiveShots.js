@@ -1,65 +1,96 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * useLiveShots — in live mode, surface only the most recent shots so they can
- * "pop" on the court and then fade out, rather than showing the whole game.
+ * useLiveShots — plays new shots one at a time, so the court reads as a sequence instead of
+ * a burst. This is a small queue:
  *
- * As new shots arrive (list grows), each new shot is shown for VISIBLE_MS, then
- * marked `_fading` for FADE_MS, then removed. When `active` is false (All-shots
- * mode or a scheduled game) nothing is tracked and an empty list is returned.
+ *   new shots arrive (a poll can bring several)  ->  wait in `queue`
+ *   one at a time:  queue -> `flight` (the ball is in the air) -> `live` (a dot, for VISIBLE_MS) -> fades -> gone
  *
- * Returns: array of { index, _fading } — the parent matches by `index` against
- * its projected shots. `index` is the shot's position in the source array.
+ * Before this, every new shot popped at the same instant and only the newest one got a ball.
+ *
+ * When `active` is false (All-shots mode, or a scheduled game) nothing is tracked. The
+ * first time it becomes active, the shots already there are the baseline: history is never replayed.
+ *
+ * Returns:
+ *   live         — [{ index, _fading }] settled dots (index = position in the source shots array)
+ *   flight       — { index, key, speed } for the shot in the air right now, or null
+ *   finishFlight — call when the ball animation ends; moves the shot into `live`
  */
-const VISIBLE_MS = 6000;
-const FADE_MS = 1500;
+const VISIBLE_MS = 7000;
+const FADE_MS = 1200;
+const GAP_MS = 160;     // breathing room between two shots
+const BACKLOG = 4;      // with this many shots waiting, play at double speed so the court never lags far behind
 
 export function useLiveShots(shots = [], active = false) {
   const [live, setLive] = useState([]);
+  const [queue, setQueue] = useState([]);
+  const [flight, setFlight] = useState(null);
   const timersRef = useRef([]);
-  const seenRef = useRef(0);
+  const seenRef = useRef(0);       // how many shots have been queued or skipped as history
+  const primedRef = useRef(false); // has the baseline been taken since becoming active?
+  const flightRef = useRef(null);  // the same as `flight`, readable synchronously from callbacks
+  const keyRef = useRef(0);
 
-  // Reset everything when live mode turns off or the game changes (list shrinks).
+  const clearTimers = useCallback(() => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+  }, []);
+
+  // Inactive: forget everything. The next activation starts from whatever is there then.
   useEffect(() => {
-    if (!active) {
-      timersRef.current.forEach(clearTimeout);
-      timersRef.current = [];
-      seenRef.current = shots.length; // treat existing shots as already seen
-      setLive([]);
+    if (active) return;
+    clearTimers();
+    primedRef.current = false;
+    flightRef.current = null;
+    setLive(list => (list.length ? [] : list));
+    setQueue(list => (list.length ? [] : list));
+    setFlight(null);
+  }, [active, clearTimers]);
+
+  // New shots join the back of the queue.
+  useEffect(() => {
+    if (!active) return;
+    if (!primedRef.current) {
+      primedRef.current = true;
+      seenRef.current = shots.length;
+      return;
     }
-  }, [active, shots.length]);
-
-  useEffect(() => {
-    if (!active) return undefined;
-
-    // First activation: don't replay history, start from the current end.
-    if (seenRef.current > shots.length) seenRef.current = 0;
-    const startFrom = seenRef.current;
-    const fresh = shots.slice(startFrom);
+    if (shots.length < seenRef.current) seenRef.current = 0; // another game, or the list was rebuilt
+    if (shots.length === seenRef.current) return;
+    const fresh = [];
+    for (let index = seenRef.current; index < shots.length; index += 1) fresh.push(index);
     seenRef.current = shots.length;
-
-    fresh.forEach((_, offset) => {
-      const index = startFrom + offset;
-      setLive(prev => (prev.some(s => s.index === index)
-        ? prev
-        : [...prev, { index, _fading: false }]));
-
-      const fadeTimer = setTimeout(() => {
-        setLive(prev => prev.map(s => (s.index === index ? { ...s, _fading: true } : s)));
-      }, VISIBLE_MS);
-
-      const removeTimer = setTimeout(() => {
-        setLive(prev => prev.filter(s => s.index !== index));
-      }, VISIBLE_MS + FADE_MS);
-
-      timersRef.current.push(fadeTimer, removeTimer);
-    });
-
-    return undefined;
+    setQueue(waiting => [...waiting, ...fresh]);
   }, [shots, active]);
 
-  // Clear any pending timers on unmount.
-  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
+  // Start the next shot once the court is free.
+  useEffect(() => {
+    if (!active || flight || !queue.length) return undefined;
+    const timer = setTimeout(() => {
+      const [next, ...rest] = queue;
+      keyRef.current += 1;
+      const started = { index: next, key: keyRef.current, speed: rest.length >= BACKLOG ? 2 : 1 };
+      flightRef.current = started;
+      setQueue(rest);
+      setFlight(started);
+    }, GAP_MS);
+    return () => clearTimeout(timer);
+  }, [active, flight, queue]);
 
-  return live;
+  const finishFlight = useCallback(() => {
+    const done = flightRef.current;
+    if (!done) return;
+    flightRef.current = null;
+    setFlight(null);
+    setLive(list => (list.some(s => s.index === done.index) ? list : [...list, { index: done.index, _fading: false }]));
+    timersRef.current.push(
+      setTimeout(() => setLive(list => list.map(s => (s.index === done.index ? { ...s, _fading: true } : s))), VISIBLE_MS),
+      setTimeout(() => setLive(list => list.filter(s => s.index !== done.index)), VISIBLE_MS + FADE_MS),
+    );
+  }, []);
+
+  useEffect(() => clearTimers, [clearTimers]);
+
+  return { live, flight, finishFlight };
 }

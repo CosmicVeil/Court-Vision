@@ -1,37 +1,76 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildApiUrl } from '../config/api';
 import ShotChart from './ShotChart';
 import OnCourt from './OnCourt';
 import CourtCallout from './CourtCallout';
 import PlayByPlayTicker from './PlayByPlayTicker';
+import WinProbChart from './WinProbChart';
+import LeadersCompare from './LeadersCompare';
+import StatCompare from './StatCompare';
+import TeamLogo from './TeamLogo';
+import GamePreview from './GamePreview';
 import { useLiveShots } from '../hooks/useLiveShots';
 import { useCallout } from '../hooks/useCallout';
 import { kitColor } from '../utils/teamColors';
-import { estimateWinProbability, teamNickname } from '../utils/broadcast';
-import { STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED } from '../utils/liveGames';
+import { teamNickname } from '../utils/broadcast';
+import { gameLeaderRows } from '../utils/leaders';
+import { STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED, formatPeriod } from '../utils/liveGames';
+import './LiveCourt.css';
 
 /**
- * LIVE COURT tab body. Full horizontal court with two modes:
- *   live  (default while the game is live): recent shots pop and fade, callouts fire,
+ * The Gamecast tab, laid out like ESPN's:
+ *
+ *   left column                       right column
+ *   ┌────────────────────────┐        ┌──────────────┐
+ *   │ score · clock · mode   │        │ play-by-play │
+ *   │ the court              │        │ (scrolls)    │
+ *   │ win probability        │        └──────────────┘
+ *   │ on the court           │
+ *   └────────────────────────┘
+ *   ┌────────────────────────────────────────────────┐
+ *   │ game leaders  ·  team stats                    │
+ *   └────────────────────────────────────────────────┘
+ *
+ * Two modes for the court:
+ *   live  (default while the game is live): shots play out one by one, score cards fire,
  *          on-court five + possession tracked, polls every 10s.
- *   all   (default when final): every shot shown, no fade, no polling.
- * The user can switch modes with the Live / All shots toggle.
+ *   all   (default when final): every shot shown, no animation, no polling.
+ *
+ * Before tip-off this tab shows the game preview instead.
+ *
+ * replay (dev only, ?replay=1): plays a finished game back as if live. Each step asks
+ * the backend for a few more plays (?upto=N), so the live code path runs unchanged.
  */
 const PBP_POLL_MS = 10000;
+const REPLAY_STEP_MS = 3000;
+const REPLAY_STEP_PLAYS = 8;
+const CARD_DELAY_MS = 750; // a scoring card lands about when the ball drops through the net
 
-export default function CourtView({ gameId, status, teams: fallbackTeams }) {
+const TEAM_STAT_ROWS = [
+  { key: 'fg', label: 'Field goals' },
+  { key: 'fg3', label: '3-pointers' },
+  { key: 'ft', label: 'Free throws' },
+  { key: 'paint', label: 'Points in the paint' },
+  { key: 'fastBreak', label: 'Fast break points' },
+  { key: 'tov', label: 'Turnovers', lowerIsBetter: true },
+];
+
+export default function CourtView({ gameId, status, teams: fallbackTeams, game, replay = false }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const requestRef = useRef(null);
+  const uptoRef = useRef(REPLAY_STEP_PLAYS);
 
   const isScheduled = Number(status) === STATUS_SCHEDULED;
   const isLive = Number(status) === STATUS_LIVE;
   const isFinal = Number(status) === STATUS_FINAL;
+  // Replay behaves like a live game everywhere below (animations, cards, ticker, Live mode).
+  const liveLike = isLive || replay;
 
   // Default mode follows game state; user can override.
-  const [mode, setMode] = useState(isFinal ? 'all' : 'live');
-  useEffect(() => { setMode(isFinal ? 'all' : 'live'); }, [isFinal]);
+  const [mode, setMode] = useState(isFinal && !replay ? 'all' : 'live');
+  useEffect(() => { setMode(isFinal && !replay ? 'all' : 'live'); }, [isFinal, replay]);
 
   const fetchPlays = useCallback(async (background = false) => {
     if (isScheduled) { setLoading(false); return; }
@@ -40,7 +79,8 @@ export default function CourtView({ gameId, status, teams: fallbackTeams }) {
     requestRef.current = controller;
     if (!background) setLoading(true);
     try {
-      const response = await fetch(buildApiUrl(`games/${encodeURIComponent(gameId)}/playbyplay`), { signal: controller.signal });
+      const query = replay ? `?upto=${uptoRef.current}` : '';
+      const response = await fetch(buildApiUrl(`games/${encodeURIComponent(gameId)}/playbyplay${query}`), { signal: controller.signal });
       if (!response.ok) throw new Error('Unable to load play-by-play');
       const next = await response.json();
       setData(next);
@@ -51,43 +91,42 @@ export default function CourtView({ gameId, status, teams: fallbackTeams }) {
       if (requestRef.current === controller) requestRef.current = null;
       if (!background && !controller.signal.aborted) setLoading(false);
     }
-  }, [gameId, isScheduled]);
+  }, [gameId, isScheduled, replay]);
 
   useEffect(() => {
+    uptoRef.current = REPLAY_STEP_PLAYS;
     fetchPlays(false);
     return () => requestRef.current?.abort();
   }, [fetchPlays]);
 
   useEffect(() => {
-    if (!isLive) return undefined;
+    if (!isLive || replay) return undefined;
     const interval = setInterval(() => fetchPlays(true), PBP_POLL_MS);
     return () => clearInterval(interval);
-  }, [isLive, fetchPlays]);
+  }, [isLive, replay, fetchPlays]);
+
+  // Replay: every step, ask for a few more plays until the whole game has been shown.
+  const replayDone = replay && data?.totalPlays != null && uptoRef.current >= data.totalPlays;
+  useEffect(() => {
+    if (!replay || replayDone) return undefined;
+    const interval = setInterval(() => {
+      uptoRef.current += REPLAY_STEP_PLAYS;
+      fetchPlays(true);
+    }, REPLAY_STEP_MS);
+    return () => clearInterval(interval);
+  }, [replay, replayDone, fetchPlays]);
 
   const teams = data?.teams?.home ? data.teams : fallbackTeams;
-  const shots = data?.shots || [];
-  const plays = data?.plays || [];
+  const shots = useMemo(() => data?.shots || [], [data]);
+  const plays = useMemo(() => data?.plays || [], [data]);
   const onCourt = data?.onCourt || data?.starters || { away: [], home: [] };
   const possession = data?.possession || '';
   const latest = plays[plays.length - 1] || {};
-  const win = estimateWinProbability({
-    homeScore: latest.homeScore, awayScore: latest.awayScore,
-    period: latest.period, clock: latest.clock,
-  });
-  const flow = gameFlow(plays);
 
-  const liveShots = useLiveShots(shots, mode === 'live' && !isScheduled);
-  const callout = useCallout(plays, teams, isLive && mode === 'live');
+  const { live, flight, finishFlight } = useLiveShots(shots, mode === 'live' && !isScheduled && Boolean(data));
+  const callout = useCallout(plays, teams, liveLike && mode === 'live', CARD_DELAY_MS);
 
-  if (isScheduled) {
-    return (
-      <div className="courtview-placeholder">
-        <div className="courtview-placeholder-court" aria-hidden="true">🏀</div>
-        <h3>Game hasn't started</h3>
-        <p>Live play-by-play and the shot chart appear here once this game starts.</p>
-      </div>
-    );
-  }
+  if (isScheduled) return <GamePreview game={game} />;
   if (loading) return <div className="courtview-loading"><div className="spinner" /><p>LOADING COURT...</p></div>;
   if (error) {
     return (
@@ -101,103 +140,112 @@ export default function CourtView({ gameId, status, teams: fallbackTeams }) {
     return <div className="courtview-placeholder"><h3>No court data yet</h3><p>Play-by-play will appear once the game produces data.</p></div>;
   }
 
+  const flow = gameFlow(plays);
+  const leaders = gameLeaderRows(game?.players);
+  const statRows = TEAM_STAT_ROWS.map(row => ({
+    label: row.label, lowerIsBetter: row.lowerIsBetter,
+    away: data.teamStats?.away?.[row.key], home: data.teamStats?.home?.[row.key],
+  }));
+  const awayScore = latest.awayScore ?? 0;
+  const homeScore = latest.homeScore ?? 0;
+
   return (
-    <div className="courtview">
-      <div className="courtview-head">
-        <div className="courtview-mode" role="group" aria-label="Shot display mode">
-          <button type="button" className={`mode-btn ${mode === 'live' ? 'active' : ''}`}
-            aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
-          <button type="button" className={`mode-btn ${mode === 'all' ? 'active' : ''}`}
-            aria-pressed={mode === 'all'} onClick={() => setMode('all')}>All shots</button>
-        </div>
-        {isLive && <span className="courtview-livebadge"><span className="pulse-dot" />LIVE</span>}
-      </div>
+    <div className="gamecast">
+      <div className="gc-top">
+      <div className="gc-main">
+        <section className="gc-card gc-court-card" aria-label="Live court">
+          <header className="gc-court-head">
+            <div className="gc-scoreline">
+              <TeamLogo tricode={teams.away} className="gc-score-logo" />
+              <span className="gc-score-tri">{teams.away}</span>
+              <span key={`a${awayScore}`} className={`gc-score ${awayScore > homeScore ? 'is-ahead' : ''}`} data-numeric>{awayScore}</span>
+              <span className="gc-score-sep">–</span>
+              <span key={`h${homeScore}`} className={`gc-score ${homeScore > awayScore ? 'is-ahead' : ''}`} data-numeric>{homeScore}</span>
+              <span className="gc-score-tri">{teams.home}</span>
+              <TeamLogo tricode={teams.home} className="gc-score-logo" />
+            </div>
+            <div className="gc-court-tools">
+              <GameState isLive={isLive} replay={replay} replayDone={replayDone} isFinal={isFinal}
+                period={latest.period} clock={latest.clock}
+                step={Math.min(uptoRef.current, data.totalPlays || 0)} total={data.totalPlays} />
+              <div className="courtview-mode" role="group" aria-label="Shot display mode">
+                <button type="button" className={`mode-btn ${mode === 'live' ? 'active' : ''}`}
+                  aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
+                <button type="button" className={`mode-btn ${mode === 'all' ? 'active' : ''}`}
+                  aria-pressed={mode === 'all'} onClick={() => setMode('all')}>All shots</button>
+              </div>
+            </div>
+          </header>
 
-      <section className="oncourt-wrap" aria-label="On the court">
-        <h3 className="courtview-ticker-title">On the court</h3>
-        <OnCourt onCourt={onCourt} teams={teams} possession={possession} />
-      </section>
+          {(possession || flow) && (
+            <div className="gc-state">
+              {possession && (
+                <span className="gc-possession" style={{ '--team': kitColor(possession, possession === teams.home ? 'home' : 'away') }}>
+                  <span className="gc-possession-dot" />{teamNickname(possession)} ball
+                </span>
+              )}
+              {flow && <span className="gc-flow">{flow}</span>}
+            </div>
+          )}
 
-      <div className="court-stage">
-        {possession && (
-          <div className="possession-banner" style={{ '--team': kitColor(possession, possession === teams.home ? 'home' : 'away') }}>
-            <span>{teamNickname(possession)} possession</span>
-            {latest.clock && (
-              <span className="possession-clock" data-numeric>
-                {latest.periodLabel || `Q${latest.period || ''}`} · {latest.clock}
-              </span>
-            )}
+          <div className="court-stage">
+            <ShotChart shots={shots} liveShots={live} flight={flight} onFlightDone={finishFlight} teams={teams} mode={mode} />
+            <CourtCallout key={callout?.play?.id} callout={callout} />
           </div>
-        )}
-        {flow && <p className="game-flow">{flow}</p>}
-        <ShotChart shots={shots} liveShots={liveShots} teams={teams} mode={mode} callout={null} />
-        <CourtCallout play={callout?.play} />
+        </section>
+
+        <section className="gc-card" aria-label="Win probability">
+          <WinProbChart plays={plays} teams={teams} />
+        </section>
+
+        <section className="gc-card" aria-label="On the court">
+          <h3 className="gc-card-title">On the court</h3>
+          <OnCourt onCourt={onCourt} teams={teams} possession={possession} />
+        </section>
       </div>
 
-      <WinBar teams={teams} win={win} />
-      <TeamStats stats={data?.teamStats} teams={teams} />
+      <aside className="gc-side">
+        <section className="gc-card gc-pbp" aria-label="Play-by-play">
+          <h3 className="gc-card-title">Play-by-play</h3>
+          <PlayByPlayTicker plays={plays} isLive={liveLike} />
+        </section>
+      </aside>
+      </div>
 
-      <section className="courtview-ticker">
-        <h3 className="courtview-ticker-title">Play-by-play</h3>
-        <PlayByPlayTicker plays={plays} isLive={isLive} />
+      {leaders.length > 0 && (
+        <section className="gc-card gc-wide">
+          <LeadersCompare rows={leaders} awayTricode={teams.away} homeTricode={teams.home}
+            title="Game leaders" middle={isFinal ? 'Final' : 'So far'} />
+        </section>
+      )}
+      <section className="gc-card gc-wide">
+        <StatCompare rows={statRows} awayTricode={teams.away} homeTricode={teams.home} />
       </section>
     </div>
   );
 }
 
-function WinBar({ teams, win }) {
-  return (
-    <section className="winbar" aria-label="Win probability">
-      <div className="winbar-row">
-        <span style={{ color: kitColor(teams.away, 'away') }}>{teamNickname(teams.away)} {win.away}%</span>
-        <span className="winbar-label">Win probability</span>
-        <span style={{ color: kitColor(teams.home, 'home') }}>{win.home}% {teamNickname(teams.home)}</span>
-      </div>
-      <div className="winbar-track">
-        <span className="winbar-away" style={{ width: `${win.away}%`, background: kitColor(teams.away, 'away') }} />
-        <span className="winbar-home" style={{ width: `${win.home}%`, background: kitColor(teams.home, 'home') }} />
-      </div>
-    </section>
-  );
-}
-
-const STAT_ROWS = [
-  ['fg', 'Field goals'],
-  ['fg3', '3-pointers'],
-  ['ft', 'Free throws'],
-  ['paint', 'Points in the paint'],
-  ['fastBreak', 'Fast break points'],
-  ['tov', 'Turnovers'],
-];
-
-function TeamStats({ stats, teams }) {
-  const away = stats?.away || {};
-  const home = stats?.home || {};
-  const any = STAT_ROWS.some(([key]) => away[key] || home[key]);
-  if (!any) return null;
-  return (
-    <section className="teamstats" aria-label="Team stats">
-      <h3 className="courtview-ticker-title">Team stats</h3>
-      <table>
-        <thead>
-          <tr>
-            <th>{teamNickname(teams.away)}</th>
-            <th />
-            <th>{teamNickname(teams.home)}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {STAT_ROWS.map(([key, label]) => (
-            <tr key={key}>
-              <td data-numeric>{away[key] || '–'}</td>
-              <td>{label}</td>
-              <td data-numeric>{home[key] || '–'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
+// LIVE / REPLAY x/y / FINAL, with the period and clock beside it.
+function GameState({ isLive, replay, replayDone, isFinal, period, clock, step, total }) {
+  const when = [formatPeriod(period), clock].filter(Boolean).join(' · ');
+  if (replay) {
+    return (
+      <span className="courtview-livebadge is-replay">
+        {!replayDone && <span className="pulse-dot" />}
+        {replayDone ? 'REPLAY DONE' : `REPLAY ${step}/${total || '?'}`}
+        {when && <span className="gc-when" data-numeric>{when}</span>}
+      </span>
+    );
+  }
+  if (isLive) {
+    return (
+      <span className="courtview-livebadge">
+        <span className="pulse-dot" />LIVE
+        {when && <span className="gc-when" data-numeric>{when}</span>}
+      </span>
+    );
+  }
+  return isFinal ? <span className="courtview-livebadge is-final">FINAL</span> : null;
 }
 
 function gameFlow(plays) {
