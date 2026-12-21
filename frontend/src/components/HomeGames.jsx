@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { TeamLogo } from './GameMatchup';
 import HomeModule, { ModuleNote } from './HomeModule';
 import TiltCard from './TiltCard';
+import useCountUp from '../hooks/useCountUp';
 import { buildApiUrl } from '../config/api';
 import { HOME_CARD_LIMIT, getFavouriteTeams, getGameCard, selectHomeGames } from '../utils/homeGames';
 import { getRevealDelay } from '../utils/scrollReveal';
@@ -31,12 +32,26 @@ function GameCard({ game, index }) {
   );
 }
 
-function PRACard({ player, onPlayerClick }) {
+// One stat of the line: a coloured chip whose number counts up, and its share of the total
+// drawn as a segment of the bar under it.
+function PRAStat({ label, value, tone }) {
+  const [ref, shown] = useCountUp(value);
   return (
-    <TiltCard as="article" className="hm-card hm-best" data-reveal>
+    <div className={`hm-best-stat hm-best-stat--${tone}`} ref={ref}>
+      <dt>{label}</dt>
+      <dd data-numeric><span aria-hidden="true">{shown}</span><span className="visually-hidden">{value}</span></dd>
+    </div>
+  );
+}
+
+function PRACard({ player, onPlayerClick }) {
+  const [totalRef, total] = useCountUp(player.pra, { duration: 1200 });
+  const share = value => `${player.pra > 0 ? (100 * value) / player.pra : 0}%`;
+  return (
+    <TiltCard as="article" className="hm-card hm-best" data-reveal data-defer>
       <div className="hm-best-who">
         <p className="hm-best-label">
-          Best points + rebounds + assists this week
+          <span className="hm-best-badge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c3.6 3.4 5.5 6.8 5.5 10.6a5.5 5.5 0 0 1-11 0c0-2 .8-3.8 2.2-5.3.2 1.7 1 2.9 2.3 3.6C11 8 11.2 5 12 2Z" /></svg>This week&apos;s best line</span>
           {player.is_live && <span className="hm-game-status is-live"><span className="trend-live-dot" />Live</span>}
         </p>
         <h3 className="hm-best-name">
@@ -50,12 +65,22 @@ function PRACard({ player, onPlayerClick }) {
         </h3>
         <p className="hm-best-meta">{player.team} · {player.position} · vs {player.opponent} · {formatPraGameDate(player.game_date)}</p>
       </div>
-      <dl className="hm-best-stats">
-        <div><dt>Points</dt><dd data-numeric>{player.pts}</dd></div>
-        <div><dt>Rebounds</dt><dd data-numeric>{player.reb}</dd></div>
-        <div><dt>Assists</dt><dd data-numeric>{player.ast}</dd></div>
-        <div className="is-total"><dt>Total</dt><dd data-numeric>{player.pra}</dd></div>
-      </dl>
+      <div className="hm-best-line">
+        <dl className="hm-best-stats">
+          <PRAStat label="Points" value={player.pts} tone="pts" />
+          <PRAStat label="Rebounds" value={player.reb} tone="reb" />
+          <PRAStat label="Assists" value={player.ast} tone="ast" />
+          <div className="is-total" ref={totalRef}>
+            <dt>Points + rebounds + assists</dt>
+            <dd data-numeric><span aria-hidden="true">{total}</span><span className="visually-hidden">{player.pra}</span></dd>
+          </div>
+        </dl>
+        <div className="hm-best-bar" aria-hidden="true">
+          <span className="hm-best-seg hm-best-seg--pts" style={{ '--share': share(player.pts) }} />
+          <span className="hm-best-seg hm-best-seg--reb" style={{ '--share': share(player.reb) }} />
+          <span className="hm-best-seg hm-best-seg--ast" style={{ '--share': share(player.ast) }} />
+        </div>
+      </div>
     </TiltCard>
   );
 }
