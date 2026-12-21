@@ -83,6 +83,15 @@ test('the order comes from this device before the first render, and says why it 
   assert.match(habit, /Season leaders: shown first because you open it often/);
 });
 
+test('Explore sits above the Customize control, which sits directly above all the modules that can move', () => {
+  for (const html of [render('/'), render('/', SIGNED_IN)]) {
+    const at = [/cv-hero-wrapper|class="hm-top"/, /id="home-explore"/, /hm-control"/, /id="home-games"/, /id="home-next-game"/,
+      /id="home-leaders"/, /id="home-cta-title"/].map(pattern => html.search(pattern));
+    assert.ok(at.every(index => index >= 0), String(at));
+    assert.deepEqual([...at].sort((a, b) => a - b), at);
+  }
+});
+
 test('links that lead to a sign-in card say so to signed-out visitors only', () => {
   const explore = html => html.slice(html.indexOf('id="home-explore"'), html.indexOf('hm-control'));
   assert.equal(count(explore(render('/')), /Free account/g), 2);

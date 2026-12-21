@@ -177,7 +177,7 @@ test('a failed save is said out loud and on screen, not reported as done', async
   storage.setItem = () => { throw new Error('full'); };
   const ui = client(t);
   const HomeRanked = load('src/components/HomeRanked.jsx');
-  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [] }));
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: { status: 'loading', today: null, games: [], retry() {} } }));
   await ui.click(ui.button('Customize'));
   const message = () => ui.role('status').find(el => /order/i.test(el.textContent));
   await ui.click(ui.role('switch')[0]);
@@ -410,7 +410,7 @@ test("Reset keeps another tab's opt-out, and an opt-out this tab could not save"
   const storage = storageFor(t);
   const ui = client(t);
   const HomeRanked = load('src/components/HomeRanked.jsx');
-  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [] }));
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: { status: 'loading', today: null, games: [], retry() {} } }));
   await ui.click(ui.button('Customize'));
   const isOn = () => ui.role('switch')[0].attrs['aria-checked'];
   storage.setItem(KEY, JSON.stringify({ v: 1, personalized: false, opens: {} }));

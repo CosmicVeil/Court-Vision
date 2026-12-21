@@ -2,11 +2,9 @@ import { useLayoutEffect, useReducer, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Home.css";
 import HomeExplore from "../components/HomeExplore";
-import HomeGames from "../components/HomeGames";
 import HomeIntro from "../components/HomeIntro";
 import { SectionHead } from "../components/HomeModule";
 import HomeRanked from "../components/HomeRanked";
-import HomeReportCard from "../components/HomeReportCard";
 import HomeTop from "../components/HomeTop";
 import ScrollReveal from "../components/ScrollReveal";
 import useFavorites from "../hooks/useFavorites";
@@ -53,11 +51,10 @@ function HomeContent({ isLoggedIn, games }) {
       {isLoggedIn
         ? <HomeTop summary={getTodaySummary(games.today)} onPlayerClick={handlePlayerClick} />
         : <HomeIntro onPlayerClick={handlePlayerClick} />}
-      <HomeGames games={games} favourites={favourites} onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
       <HomeExplore isLoggedIn={isLoggedIn} />
-      <HomeRanked favourites={favourites} favouritesStatus={favouritesStatus} today={games.today} isLoggedIn={isLoggedIn}
+      {/* Games, favourites, next-game projections, season leaders and the report card, in the reader's order. */}
+      <HomeRanked games={games} favourites={favourites} favouritesStatus={favouritesStatus} isLoggedIn={isLoggedIn}
         onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
-      <HomeReportCard onContentChange={contentChanged} />
 
       {/* One closing CTA for everyone; only the account link depends on login state. */}
       <section className="home-section home-cta" aria-labelledby="home-cta-title">
