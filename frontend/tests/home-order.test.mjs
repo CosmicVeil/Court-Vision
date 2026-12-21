@@ -1,12 +1,13 @@
-// The order of Home's sections for signed-in users: habits per account, the order chosen on the Profile
-// page, and how the two meet on Home.
+// The order of Home's sections across accounts: visit history per account (and for signed-out visits) in
+// this browser, and an order dragged into place, kept on the account when signed in and on the device
+// when signed out.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act, createElement as h } from 'react';
-import { clearAuth, getAuthToken, getUser, setAuth, setHomeOrder } from '../src/utils/auth.js';
+import { clearAuth, getAuthToken, getUser, setAuth } from '../src/utils/auth.js';
 import {
-  ACCOUNT_MODULES, HOME_PREFS_KEY, areHomePrefsSaved, forgetHomeAccount, getAutomaticOrder, getHomeOrder, localDay,
-  normalizeHomeOrder, readHomePrefs, recordModuleOpen, resetHomeHistory, setHomePersonalized,
+  HOME_PREFS_KEY, RANKED_MODULES, areHomePrefsSaved, forgetHomeAccount, getAccountOrder, localDay, normalizeHomeOrder,
+  readHomePrefs, recordModuleOpen, resetHomeHistory, setHomeOrder, setHomePersonalized,
 } from '../src/utils/homeModules.js';
 import { client, router, storageFor } from './home-client-helpers.mjs';
 import { loadFrontendModule } from './render-helpers.mjs';
@@ -24,24 +25,24 @@ const recent = count => Array.from({ length: count }, (_, i) => {
   return localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i));
 }).reverse();
 const habits = (accounts, guest = {}) => JSON.stringify({
-  v: 1, personalized: true, opens: guest,
+  v: 2, personalized: true, opens: guest,
   accounts: Object.fromEntries(Object.entries(accounts).map(([id, opens]) => [id, { personalized: true, opens }])),
 });
 const stored = storage => JSON.parse(storage.getItem(HOME_PREFS_KEY));
-const CHOSEN = ['leaders', 'nextGame', 'games', 'favourites'];
-const favourite = JSON.stringify([{ id: 7, name: 'Saved Player', team: 'TOR' }]);
+const CHOSEN = ['leaders', 'nextGame', 'games', 'favourites', 'reportCard'];
+const signedIn = (user, extra) => ({ authToken: 'a', user: JSON.stringify(user), ...extra });
 
 // ---------- Visit history, per account ----------
 
-test("each account and the signed-out visitor keep their own history", t => {
-  const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 1, personalized: true, opens: { leaders: days(4) } }) });
+test('each account and the signed-out visitor keep their own history', t => {
+  const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 2, personalized: true, opens: { leaders: days(4) } }) });
   const read = owner => readHomePrefs({ storage, today, owner }).opens;
   recordModuleOpen('/favourites', { storage, today, owner: '1' });
   recordModuleOpen('/predictions/games', { storage, today, owner: '2' });
   assert.deepEqual(read('1'), { favourites: [today] });
   assert.deepEqual(read('2'), { nextGame: [today] });
   assert.deepEqual(read('3'), {}, 'a new account does not inherit what was there before accounts had their own');
-  assert.deepEqual(read('').leaders.length, 4);
+  assert.equal(read('').leaders.length, 4);
   resetHomeHistory({ storage, today, owner: '1' });
   assert.deepEqual([read('1'), read('2')], [{}, { nextGame: [today] }]);
   setHomePersonalized(false, { storage, today, owner: '2' });
@@ -63,7 +64,14 @@ test('the signed-in account is the owner unless told otherwise', t => {
   });
 });
 
-test("days expire for accounts that never come back, whoever reads", t => {
+test('version 1 data stays the signed-out history and is rewritten as version 2', t => {
+  const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 1, personalized: true, opens: { leaders: days(3) } }) });
+  assert.equal(readHomePrefs({ storage, today, owner: '' }).opens.leaders.length, 3);
+  assert.deepEqual(readHomePrefs({ storage, today, owner: '1' }), { personalized: true, opens: {} });
+  assert.equal(stored(storage).v, 2);
+});
+
+test('days expire for accounts that never come back, whoever reads', t => {
   const storage = storageFor(t, { [HOME_PREFS_KEY]: habits({ 1: { leaders: ['2026-12-06', '2026-12-07'] }, 2: { leaders: ['2026-12-01'] } }) });
   readHomePrefs({ storage, today, owner: '' });
   assert.deepEqual(stored(storage).accounts, { 1: { personalized: true, opens: { leaders: ['2026-12-07'] } } });
@@ -93,212 +101,167 @@ test('signed in without a readable record: defaults, and nothing is stored under
 test('corrupt account entries read as the defaults and leave the others alone', t => {
   const good = { personalized: true, opens: { leaders: days(3) } };
   for (const accounts of ['x', 5, null, [], { 1: null }, { 1: 'x' }, { 1: { personalized: 'no', opens: { leaders: days(3) } } }, { 1: { personalized: true, opens: 'x' } }]) {
-    const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 1, ...good, accounts }) });
+    const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 2, ...good, accounts }) });
     assert.deepEqual(readHomePrefs({ storage, today, owner: '1' }), { personalized: true, opens: {} }, JSON.stringify(accounts));
-    assert.deepEqual(readHomePrefs({ storage, today, owner: '' }).opens.leaders.length, 3);
+    assert.equal(readHomePrefs({ storage, today, owner: '' }).opens.leaders.length, 3);
   }
 });
 
-// ---------- The chosen order ----------
+test('an account never keeps an order in this browser, only its switch and days', t => {
+  const storage = storageFor(t, { [HOME_PREFS_KEY]: JSON.stringify({ v: 2, personalized: true, opens: {},
+    accounts: { 1: { personalized: false, opens: {}, order: CHOSEN } } }) });
+  assert.deepEqual(readHomePrefs({ storage, today, owner: '1' }), { personalized: false, opens: {} });
+});
 
-test('only a complete order counts as chosen, and only for the person signed in', t => {
-  for (const bad of [null, undefined, 'games', {}, [], CHOSEN.slice(1), [...CHOSEN, 'games'], ['games', 'games', 'leaders', 'nextGame'], ['games', 'x', 'leaders', 'nextGame']]) {
+// ---------- The order on the account ----------
+
+test('only a complete order counts as the account’s, and only for the person signed in', t => {
+  for (const bad of [null, undefined, 'games', {}, [], CHOSEN.slice(1), [...CHOSEN, 'games'], [...CHOSEN.slice(1), 'games'], [...CHOSEN.slice(1), 'x']]) {
     assert.equal(normalizeHomeOrder(bad), null, JSON.stringify(bad));
   }
+  assert.deepEqual(normalizeHomeOrder(RANKED_MODULES), RANKED_MODULES);
   storageFor(t, { user: JSON.stringify({ ...ann, home_order: CHOSEN }) });
-  assert.equal(getHomeOrder(), null, 'signed out');
+  assert.equal(getAccountOrder(), null, 'signed out');
   setAuth('a', { ...ann, home_order: CHOSEN });
-  assert.deepEqual(getHomeOrder(), CHOSEN);
+  assert.deepEqual(getAccountOrder(), CHOSEN);
   setAuth('b', ben);
-  assert.equal(getHomeOrder(), null);
+  assert.equal(getAccountOrder(), null);
 });
 
-test('automatic never moves Games, whatever the habits', () => {
-  assert.deepEqual(getAutomaticOrder({}), ACCOUNT_MODULES);
-  assert.deepEqual(getAutomaticOrder({ leaders: days(14) }), ['games', 'leaders', 'favourites', 'nextGame']);
+test("the account's order wins over its visits, which keep being counted underneath", t => {
+  const storage = storageFor(t, signedIn({ ...ann, home_order: CHOSEN }, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(2) } }) }));
+  assert.deepEqual(readHomePrefs(), { personalized: false, opens: {}, order: CHOSEN });
+  recordModuleOpen('/favourites');
+  assert.deepEqual(Object.keys(stored(storage).accounts[1].opens).sort(), ['favourites', 'leaders']);
+  assert.deepEqual(readHomePrefs({ owner: '2' }), { personalized: true, opens: {} }, "another account's order is never used");
 });
 
-// ---------- Home ----------
-
-async function mount(t, Page, initial) {
-  const storage = storageFor(t, initial);
-  const ui = client(t);
-  // Profile reads the theme from <html>.
-  globalThis.document.documentElement.dataset = { theme: 'dark' };
-  const show = page => ui.render(h(router.Routes, null, h(router.Route, { path: '/', element: page })));
-  await show(h(Page));
-  const sections = () => ui.container.all(el => /^home-(games|favourites|next-game|leaders|explore)$/.test(el.attrs.id))
-    .map(el => el.attrs.id.slice(5));
-  const request = method => ui.requests.filter(item => item.url.endsWith('/profile/home-order') && (item.method ?? 'GET') === method).at(-1);
-  const rows = () => ui.container.all(el => el.attrs.class === 'profile-order-name').map(el => el.textContent);
-  const moveButton = label => ui.container.all(el => el.attrs['aria-label'] === label)[0];
-  const said = () => ui.container.all(el => el.attrs.class?.includes('profile-order-status'))[0].textContent;
-  return { ...ui, storage, show, sections, request, rows, moveButton, said };
-}
-const signedIn = (user, extra) => ({ authToken: 'a', user: JSON.stringify(user), ...extra });
-
-test('a chosen order beats the habits, moves Games too, and keeps Explore after the group', async t => {
-  const ui = await mount(t, Home, signedIn({ ...ann, home_order: CHOSEN },
-    { nba_favorites: favourite, [HOME_PREFS_KEY]: habits({ 1: { favourites: recent(9) } }) }));
-  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'favourites', 'explore']);
-  assert.match(ui.container.textContent, /Shown in the order you chose/);
-  assert.doesNotMatch(ui.container.textContent, /because you open it often/);
-  assert.equal(ui.button('Customize'), undefined, 'the automatic switch would do nothing here');
+test('a signed-in order goes on the stored user, a signed-out one in this browser', t => {
+  const storage = storageFor(t, signedIn(ann));
+  setHomeOrder(CHOSEN);
+  assert.deepEqual(getUser().home_order, CHOSEN);
+  assert.equal(storage.getItem(HOME_PREFS_KEY), null, 'nothing of the order is kept in this browser');
+  clearAuth();
+  setHomeOrder(CHOSEN);
+  assert.deepEqual(stored(storage), { v: 2, personalized: false, opens: {}, order: CHOSEN });
 });
 
-test('a section with nothing to show is skipped and the rest keep their chosen places', async t => {
-  const ui = await mount(t, Home, signedIn({ ...ann, home_order: ['favourites', 'leaders', 'games', 'nextGame'] }));
-  assert.deepEqual(ui.sections(), ['leaders', 'games', 'next-game', 'explore']);
-});
-
-for (const home_order of [undefined, null, 'junk', ['leaders']]) {
-  test(`with ${JSON.stringify(home_order)} as chosen order, Games leads and this account's habits decide the rest`, async t => {
-    const ui = await mount(t, Home, signedIn({ ...ann, home_order }, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(3) } }) }));
-    assert.deepEqual(ui.sections(), ['games', 'leaders', 'next-game', 'explore']);
+for (const [name, run] of [['switching back on', () => setHomePersonalized(true)], ['Reset', () => resetHomeHistory()]]) {
+  test(`${name} drops the account's order and hands back to its visits`, t => {
+    storageFor(t, signedIn({ ...ann, home_order: CHOSEN }, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(4) } }) }));
+    run();
+    assert.equal(getUser().home_order, null);
+    assert.equal(readHomePrefs().order, undefined);
   });
 }
 
-test('signed-out Home ignores every account: its own habits, and Explore right after Games', async t => {
-  const ui = await mount(t, Home, { user: JSON.stringify({ ...ann, home_order: CHOSEN }), [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(9) } }) });
-  assert.deepEqual(ui.sections(), ['games', 'explore', 'next-game', 'leaders']);
-  assert.equal(ui.container.all(el => el.attrs.href === '/profile').length, 0);
+// ---------- Home ----------
+
+// Customize's draggable tiles; each reads "<position><title>".
+const tile = (ui, title) => ui.container.all(el => el.attrs['aria-roledescription'] === 'draggable section')
+  .find(el => el.textContent.replace(/^\d+/, '') === title);
+const press = (ui, target, key) => ui.dispatch(target, 'keydown', { key, repeat: false, preventDefault() {} });
+const orderRequests = ui => ui.requests.filter(item => item.url.endsWith('/profile/home-order'));
+
+async function mountHome(t, initial) {
+  const storage = storageFor(t, initial);
+  const ui = client(t);
+  await ui.render(h(router.Routes, null, h(router.Route, { path: '/', element: h(Home) })));
+  const sections = () => ui.container.all(el => /^home-(games|favourites|next-game|leaders|report-card)$/.test(el.attrs.id))
+    .map(el => el.attrs.id.slice(5));
+  // Moves a section one place later with the keyboard: pick up, slide, drop.
+  const moveLater = async title => {
+    await ui.click(ui.button('Customize'));
+    const held = tile(ui, title);
+    held.focus();
+    for (const key of ['Enter', 'ArrowRight', 'Enter']) await press(ui, held, key);
+  };
+  return { ...ui, storage, sections, moveLater };
+}
+
+test('signed in, the account’s order shapes Home and says so', async t => {
+  const ui = await mountHome(t, signedIn({ ...ann, home_order: CHOSEN }, { [HOME_PREFS_KEY]: habits({ 1: { games: recent(9) } }) }));
+  // Signed in, favourites hold their place while the account's list loads.
+  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'favourites']);
+  assert.match(ui.container.textContent, /Shown in your order/);
+  assert.match(ui.container.textContent, /saves your order to your account/);
 });
 
-test("switching accounts on an open Home drops the first one's order and habits", async t => {
-  const ui = await mount(t, Home, signedIn({ ...ann, home_order: CHOSEN }, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(9) } }) }));
-  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'explore']);
+test('a section dragged into place while signed in is saved to the account', async t => {
+  const ui = await mountHome(t, signedIn(ann));
+  await ui.moveLater('Games');
+  assert.deepEqual(ui.sections(), ['favourites', 'games', 'next-game', 'leaders']);
+  const [put] = orderRequests(ui);
+  assert.equal(put.method, 'PUT');
+  const order = JSON.parse(put.body).order;
+  assert.deepEqual(order, ['favourites', 'games', 'nextGame', 'leaders', 'reportCard']);
+  assert.deepEqual(getUser().home_order, order);
+  await put.reply({ success: true, order });
+  assert.deepEqual(getUser().home_order, order);
+  assert.equal(ui.storage.getItem(HOME_PREFS_KEY), null);
+});
+
+test('an order the server refuses goes back as it was, and says so', async t => {
+  const ui = await mountHome(t, signedIn(ann));
+  await ui.moveLater('Games');
+  await orderRequests(ui)[0].reply({ success: false }, 500);
+  assert.equal(getUser().home_order, null);
+  assert.deepEqual(ui.sections(), ['games', 'favourites', 'next-game', 'leaders']);
+  assert.match(ui.container.textContent, /couldn't be saved to your account, so it's back as it was/);
+});
+
+test('only the newest save may roll back, and a refused session is ended', async t => {
+  const ui = await mountHome(t, signedIn(ann));
+  await ui.moveLater('Games');
+  const held = tile(ui, 'Games');
+  for (const key of ['Enter', 'ArrowRight', 'Enter']) await press(ui, held, key);
+  const [first, second] = orderRequests(ui);
+  await first.reply({ success: false }, 500);
+  assert.deepEqual(ui.sections(), ['favourites', 'next-game', 'games', 'leaders'], 'an older failure does not undo a newer move');
+  await second.reply({}, 401);
+  assert.equal(getAuthToken(), null);
+});
+
+test("switching personal order back on clears the account's order on the server", async t => {
+  const ui = await mountHome(t, signedIn({ ...ann, home_order: CHOSEN }, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(4) } }) }));
+  await ui.click(ui.button('Customize'));
+  await ui.click(ui.role('switch')[0]);
+  const [put] = orderRequests(ui);
+  assert.deepEqual(JSON.parse(put.body), { order: null });
+  assert.equal(getUser().home_order, null);
+  assert.deepEqual(ui.sections(), ['leaders', 'games', 'favourites', 'next-game'], "back to this account's visits");
+  await put.reply({ success: false }, 500);
+  assert.deepEqual(getUser().home_order, CHOSEN, 'a refused reset brings the order back');
+  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'favourites']);
+});
+
+test('signed out, a dragged order stays in this browser and nothing is sent', async t => {
+  const ui = await mountHome(t, { user: JSON.stringify({ ...ann, home_order: CHOSEN }) });
+  assert.deepEqual(ui.sections(), ['games', 'next-game', 'leaders'], 'a stored account order is ignored while signed out');
+  await ui.moveLater('Games');
+  assert.equal(orderRequests(ui).length, 0);
+  assert.equal(stored(ui.storage).order[0], 'nextGame');
+});
+
+test("switching accounts on an open Home drops the first one's order", async t => {
+  const ui = await mountHome(t, signedIn({ ...ann, home_order: CHOSEN }));
+  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'favourites']);
   await act(async () => { setAuth('b', ben); });
-  assert.deepEqual(ui.sections(), ['games', 'next-game', 'leaders', 'explore']);
-  await act(async () => { clearAuth(); });
-  assert.deepEqual(ui.sections(), ['games', 'explore', 'next-game', 'leaders']);
+  assert.deepEqual(ui.sections(), ['games', 'favourites', 'next-game', 'leaders']);
 });
 
-test('an order saved elsewhere never moves a page being read, only the next visit', async t => {
-  const ui = await mount(t, Home, signedIn(ann));
-  const before = ui.sections();
-  await act(async () => { setHomeOrder(CHOSEN); });
-  assert.deepEqual(ui.sections(), before);
-  await ui.show(null);
-  await ui.show(h(Home));
-  assert.deepEqual(ui.sections(), ['leaders', 'next-game', 'games', 'explore']);
-});
-
-// ---------- Profile ----------
-
-const NAMES = { games: 'Games', favourites: 'Your favourites', nextGame: 'Next-game projections', leaders: 'Season leaders' };
-const names = ids => ids.map(id => NAMES[id]);
-
-test('moving keeps focus on the pressed button, is announced, and stops at the ends', async t => {
-  const ui = await mount(t, Profile, signedIn(ann));
-  assert.deepEqual(ui.rows(), [], 'nothing to edit until the saved order is known');
-  await ui.request('GET').reply({ order: null });
-  assert.deepEqual(ui.rows(), names(ACCOUNT_MODULES));
-  const down = ui.moveButton('Move Games down');
-  // The stand-in DOM passes no currentTarget.
-  const press = button => ui.dispatch(button, 'click', { currentTarget: button });
-  await press(down);
-  assert.deepEqual(ui.rows(), names(['favourites', 'games', 'nextGame', 'leaders']));
-  assert.ok(globalThis.document.activeElement === ui.moveButton('Move Games down'));
-  assert.match(ui.said(), /Games is now 2 of 4\. Not saved yet/);
-  await press(down);
-  await press(down);
-  assert.equal(down.attrs['aria-disabled'], 'true');
-  assert.equal(down.attrs.disabled, undefined, 'a disabled button would lose focus');
-  await press(down);
-  assert.deepEqual(ui.rows(), names(['favourites', 'nextGame', 'leaders', 'games']));
-  await press(ui.moveButton('Move Your favourites up'));
-  assert.deepEqual(ui.rows(), names(['favourites', 'nextGame', 'leaders', 'games']));
-  assert.equal(ui.request('PUT'), undefined, 'nothing is sent before Save');
-});
-
-test('saving sends the order and Home uses it; reset hands back to the habits, which were kept', async t => {
-  const ui = await mount(t, Profile, signedIn(ann, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(5) } }) }));
-  await ui.request('GET').reply({ order: null });
-  assert.deepEqual(ui.rows(), names(['games', 'leaders', 'favourites', 'nextGame']), 'starts from what Home shows now');
-  await ui.click(ui.moveButton('Move Games down'));
-  await ui.click(ui.button('Save order'));
-  const chosen = ['leaders', 'games', 'favourites', 'nextGame'];
-  assert.deepEqual(JSON.parse(ui.request('PUT').body), { order: chosen });
-  assert.equal(getHomeOrder(), null, 'not before the server has it');
-  await ui.request('PUT').reply({ success: true, order: chosen });
-  assert.deepEqual(getHomeOrder(), chosen);
-  assert.match(ui.said(), /Saved/);
-
-  await ui.click(ui.button('Reset to automatic'));
-  assert.deepEqual(JSON.parse(ui.request('PUT').body), { order: null });
-  await ui.request('PUT').reply({ success: true, order: null });
-  assert.equal(getHomeOrder(), null);
-  assert.deepEqual(ui.rows(), names(['games', 'leaders', 'favourites', 'nextGame']));
-  assert.match(ui.said(), /automatically again/);
-});
-
-test('reset with nothing saved only undoes the moves made here', async t => {
-  const ui = await mount(t, Profile, signedIn(ann));
-  await ui.request('GET').reply({ order: null });
-  await ui.click(ui.moveButton('Move Games down'));
-  await ui.click(ui.button('Reset to automatic'));
-  assert.deepEqual(ui.rows(), names(ACCOUNT_MODULES));
-  assert.equal(ui.request('PUT'), undefined);
-});
-
-test('opening the profile picks up an order saved, or reset, on another device', async t => {
-  const ui = await mount(t, Profile, signedIn(ann));
-  await ui.request('GET').reply({ order: CHOSEN });
-  assert.deepEqual(ui.rows(), names(CHOSEN));
-  assert.deepEqual(getHomeOrder(), CHOSEN);
-  await ui.show(null);
-  await ui.show(h(Profile));
-  await ui.request('GET').reply({ order: null });
-  assert.equal(getHomeOrder(), null);
-});
-
-test('a failed load or save leaves the known order in place and says so', async t => {
-  const ui = await mount(t, Profile, signedIn({ ...ann, home_order: CHOSEN }));
-  await ui.request('GET').reply({}, 500);
-  assert.match(ui.said(), /Could not load/);
-  assert.equal(ui.button('Save order'), undefined);
-  assert.deepEqual(getHomeOrder(), CHOSEN);
-
-  await ui.show(null);
-  await ui.show(h(Profile));
-  await ui.request('GET').reply({ order: CHOSEN });
-  await ui.click(ui.moveButton('Move Games up'));
-  await ui.click(ui.button('Save order'));
-  await ui.request('PUT').reply({ success: false, message: 'Could not save your home page order' }, 500);
-  assert.match(ui.said(), /Could not save/);
-  assert.deepEqual(getHomeOrder(), CHOSEN);
-  assert.deepEqual(ui.rows(), names(['leaders', 'games', 'nextGame', 'favourites']), 'the edit is still there to retry');
-});
-
-test('a save that finishes after someone else signed in is not written onto their record', async t => {
-  const ui = await mount(t, Profile, signedIn(ann));
-  await ui.request('GET').reply({ order: CHOSEN });
-  await ui.click(ui.button('Save order'));
-  const late = ui.request('PUT');
-  await act(async () => { setAuth('b', ben); });
-  await late.reply({ success: true, order: CHOSEN });
-  assert.deepEqual(getUser(), ben);
-  await ui.request('GET').reply({ order: null });
-  assert.deepEqual(ui.rows(), names(ACCOUNT_MODULES));
-});
-
-test('an order this browser cannot store is reported, and the session stays', async t => {
-  const ui = await mount(t, Profile, signedIn(ann));
-  await ui.request('GET').reply({ order: null });
-  ui.storage.setItem = () => { throw new Error('full'); };
-  await ui.click(ui.button('Save order'));
-  await ui.request('PUT').reply({ success: true, order: ACCOUNT_MODULES });
-  assert.match(ui.said(), /this browser couldn't store it/);
-  assert.equal(getAuthToken(), 'a');
-});
+// ---------- Deleting an account ----------
 
 test("deleting an account removes its history from this browser and nobody else's", async t => {
-  const ui = await mount(t, Profile, signedIn(ann, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(2) }, 2: { leaders: recent(2) } }, { leaders: recent(1) }) }));
+  const storage = storageFor(t, signedIn(ann, { [HOME_PREFS_KEY]: habits({ 1: { leaders: recent(2) }, 2: { leaders: recent(2) } }, { leaders: recent(1) }) }));
+  const ui = client(t);
+  globalThis.document.documentElement.dataset = { theme: 'dark' };
+  await ui.render(h(router.Routes, null, h(router.Route, { path: '/', element: h(Profile) })));
   await ui.click(ui.button('Delete account'));
   await ui.type(ui.byId('profile-delete-password'), 'x');
   await ui.dispatch(ui.container.all(el => el.tagName === 'FORM')[0], 'submit');
   await ui.requests.find(item => item.method === 'DELETE').reply({ success: true });
   assert.equal(getAuthToken(), null);
-  const left = stored(ui.storage);
+  const left = stored(storage);
   assert.deepEqual([Object.keys(left.accounts), left.opens], [['2'], { leaders: recent(1) }]);
 });

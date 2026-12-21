@@ -1,63 +1,33 @@
 import ContentSkeleton from '../components/ContentSkeleton';
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { applyFavoriteTeams, getFavorites, normalizeFavoritePlayer, removeFavorite } from '../utils/favorites';
-import { isAuthenticated } from '../utils/auth';
-import { buildApiUrl } from '../config/api';
+import { loadFavorites, toggleFavorite } from '../utils/favoritesStore';
+import useFavorites from '../hooks/useFavorites';
+import { ModuleNote } from '../components/HomeModule';
 import PageHero from '../components/PageHero';
 import PlayerCard from '../components/PlayerCard';
 import ScrollReveal from '../components/ScrollReveal';
-import { getFavouritesHeroStats } from '../utils/pageHero';
+import { formatSeason, getFavouritesHeroStats } from '../utils/pageHero';
 import { getFavouriteCardStats } from '../utils/playerCard';
 import { playerPath } from '../utils/playerPage';
 import './Favourites.css';
 import { enterDelay } from '../utils/scrollReveal';
 
 const Favourites = () => {
-  const [favorites, setFavorites] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const authenticated = isAuthenticated();
+  const { status, favorites } = useFavorites();
+  const loading = status === 'loading';
+  const failed = status === 'error';
   const navigate = useNavigate();
 
   const handlePlayerClick = (player) => {
     navigate(playerPath(player), { state: { player } });
   };
 
-  useEffect(() => {
-    if (!authenticated) return;
-    const saved = getFavorites().map(normalizeFavoritePlayer);
-    setFavorites(saved);
-    setLoading(false);
-    if (saved.length === 0) return;
-
-    const controller = new AbortController();
-    fetch(buildApiUrl('players/teams'), { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error('Unable to load current player teams');
-        return response.json();
-      })
-      .then(({ teams_by_player_id }) => {
-        if (!controller.signal.aborted) {
-          setFavorites(current => applyFavoriteTeams(current, teams_by_player_id));
-        }
-      })
-      .catch(error => {
-        if (!controller.signal.aborted) console.error('Error refreshing favourite teams:', error);
-      });
-    return () => controller.abort();
-  }, [authenticated]);
-
-  const handleRemoveFavorite = (playerId) => {
-    if (removeFavorite(playerId)) {
-      setFavorites(current => current.filter(player => player.id !== playerId));
-    }
-  };
-
   const hero = (lead, stats) => (
     <PageHero eyebrow="PLAYER ROSTER" title="Saved" accent="Favourites" lead={lead} stats={stats} />
   );
 
-  if (!authenticated) {
+  if (status === 'signed-out') {
     return (
       <div className="favourites-wrapper">
         {hero('Track and manage your personalized player watchlist')}
@@ -85,10 +55,14 @@ const Favourites = () => {
   // arrive and they rise in (it never hides content that is on screen at mount).
   return (
     <div className="favourites-wrapper">
-      {hero('Your personalized watchlist of tracked NBA athletes', getFavouritesHeroStats({ ready: !loading, favorites }))}
+      {hero('Your personalized watchlist of tracked NBA athletes', getFavouritesHeroStats({ ready: !loading && !failed, favorites }))}
 
       {loading ? (
         <ContentSkeleton count={3} label="Loading favorites…" />
+      ) : failed ? (
+        <div className="favourites-content">
+          <ModuleNote onRetry={loadFavorites}>Couldn't load your favourites. They're still saved to your account.</ModuleNote>
+        </div>
       ) : favorites.length === 0 ? (
         <div className="empty-state" data-enter style={enterDelay(1)}>
           <h2 className="empty-title">No favorites yet</h2>
@@ -120,10 +94,10 @@ const Favourites = () => {
                   index={index}
                   player={player}
                   stats={main}
-                  statsLabel="Current Season Stats"
+                  statsLabel={player.season ? `${formatSeason(player.season)} Season Stats` : 'Season Stats'}
                   extraStats={extra}
                   isFavorite
-                  onToggleFavorite={() => handleRemoveFavorite(player.id)}
+                  onToggleFavorite={() => toggleFavorite(player)}
                   onOpen={() => handlePlayerClick(player)}
                   ctaLabel="Full profile"
                 >

@@ -110,10 +110,9 @@ Every route renders inside one **layout route** in `App.jsx`: `<Route element={<
 - **One shell.** Every section renders through `HomeModule` (title, lead, "All ..." link, body). Classes are `hm-` prefixed and live in `HomeModule.css`. Use `quiet` for a section set off by a top border.
 - **Columns follow the module's width** (container queries): 1, 2 from 520px, 4 from 1000px. At most four items, three when there is one column.
 - **Empty, stale and failed states** use `ModuleNote`: one sentence and one action, left aligned. A failed request is never shown as an empty one.
-- **Order.** Signed out: games, explore, then the ranked three (favourites, next-game projections, season leaders), then the report card. Signed in: games and the ranked three, then explore, then the report card. A module doesn't know its rank, and the order is settled before the first paint: it is read once when Home mounts and never changes under the reader.
-  - **Automatic** is the rule in `src/utils/homeModules.js`: distinct days opened in the last 14, with a lead of at least 3. It moves only the ranked three; games always leads. The days stay in this browser, separately for each account and for signed-out visits.
-  - **Chosen** order (Profile, `HomeOrderSettings`) covers games too and always wins until it is reset. It is saved on the account (`users.home_order`) and copied onto the stored user.
-- **Reordering control.** Move up and Move down buttons of 44px, never drag only. The pressed button keeps focus, each move is announced, and a button that can't go further is `aria-disabled`, not `disabled`.
+- **Order.** The top (intro or compact top), then Explore, then the Customize control and the five sections that move: games, favourites, next-game projections, season leaders and the report card. A module doesn't know its rank, and the order is settled before the first paint: it is read once when Home mounts and never changes under the reader.
+  - **Automatic** is the rule in `src/utils/homeModules.js`: distinct days opened in the last 14, with a lead of at least 3. The report card has no page, so it never climbs. The days stay in this browser, separately for each account and for signed-out visits.
+  - **Chosen** order: tiles dragged into place under Customize (pointer, or Space/Enter and the arrows), which turns automatic off. Signed out it is kept in this browser; signed in it is saved on the account (`users.home_order`, `PUT /api/profile/home-order`) with a copy on the stored user, so it follows the user to other devices. Switching automatic back on, or Reset, removes it.
 
 ## Phase 1 scope: Live Games (`/games`)
 

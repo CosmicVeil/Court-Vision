@@ -1,17 +1,15 @@
-import { useLayoutEffect, useReducer, useRef, useState } from "react";
+import { useLayoutEffect, useReducer, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Home.css";
 import HomeExplore from "../components/HomeExplore";
-import HomeGames from "../components/HomeGames";
 import HomeIntro from "../components/HomeIntro";
 import { SectionHead } from "../components/HomeModule";
 import HomeRanked from "../components/HomeRanked";
-import HomeReportCard from "../components/HomeReportCard";
 import HomeTop from "../components/HomeTop";
 import ScrollReveal from "../components/ScrollReveal";
+import useFavorites from "../hooks/useFavorites";
 import useHomeGames from "../hooks/useHomeGames";
 import useSession from "../hooks/useSession";
-import { getFavorites, normalizeFavoritePlayer } from "../utils/favorites";
 import { getTodaySummary } from "../utils/homeGames";
 import { playerPath } from "../utils/playerPage";
 
@@ -30,7 +28,7 @@ function JumpToTopOnChange({ value }) {
 // account-only data from before can't linger.
 function HomeContent({ isLoggedIn, games }) {
   const navigate = useNavigate();
-  const [favourites] = useState(() => (isLoggedIn ? getFavorites().map(normalizeFavoritePlayer) : []));
+  const { favorites: favourites, status: favouritesStatus } = useFavorites();
   // Each module calls this when its content arrives, so ScrollReveal rescans and it animates in.
   const [contentKey, contentChanged] = useReducer(count => count + 1, 0);
 
@@ -48,22 +46,15 @@ function HomeContent({ isLoggedIn, games }) {
     navigate(playerPath(player), { state: { player } });
   };
 
-  const gamesSection = (
-    <HomeGames games={games} favourites={favourites} onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
-  );
-
-  // Signed in, Games can be moved, so it belongs to the ordered group and Explore follows that group.
   return (
     <>
       {isLoggedIn
         ? <HomeTop summary={getTodaySummary(games.today)} onPlayerClick={handlePlayerClick} />
         : <HomeIntro onPlayerClick={handlePlayerClick} />}
-      {!isLoggedIn && gamesSection}
-      {!isLoggedIn && <HomeExplore isLoggedIn={false} />}
-      <HomeRanked gamesSection={isLoggedIn ? gamesSection : null} favourites={favourites} today={games.today} isLoggedIn={isLoggedIn}
+      <HomeExplore isLoggedIn={isLoggedIn} />
+      {/* Games, favourites, next-game projections, season leaders and the report card, in the reader's order. */}
+      <HomeRanked games={games} favourites={favourites} favouritesStatus={favouritesStatus} isLoggedIn={isLoggedIn}
         onPlayerClick={handlePlayerClick} onContentChange={contentChanged} />
-      {isLoggedIn && <HomeExplore isLoggedIn />}
-      <HomeReportCard onContentChange={contentChanged} />
 
       {/* One closing CTA for everyone; only the account link depends on login state. */}
       <section className="home-section home-cta" aria-labelledby="home-cta-title">
@@ -83,7 +74,7 @@ function HomeContent({ isLoggedIn, games }) {
         </div>
       </section>
 
-      <ScrollReveal scanKey={`${games.status}:${contentKey}`} />
+      <ScrollReveal scanKey={`${games.status}:${favouritesStatus}:${contentKey}`} />
     </>
   );
 }

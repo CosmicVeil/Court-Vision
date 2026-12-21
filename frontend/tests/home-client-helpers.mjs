@@ -33,6 +33,11 @@ class NodeStub {
   removeChild(child) {
     this.children.splice(this.children.indexOf(child), 1);
     child.parentNode = null;
+    // Like a browser, a focused node that leaves the document (even to be re-inserted) loses focus.
+    const doc = this.ownerDocument;
+    if (doc.activeElement && (doc.activeElement === child || child.all(el => el === doc.activeElement).length)) {
+      doc.activeElement = doc.body;
+    }
   }
   remove() { this.parentNode?.removeChild(this); }
   setAttribute(key, value) { this.attrs[key] = String(value); }
@@ -128,4 +133,14 @@ export function client(t) {
     button: text => container.all(el => el.tagName === 'BUTTON' && el.textContent === text)[0],
     byId: id => container.all(el => el.attrs.id === id)[0],
   };
+}
+
+// Answers every waiting request for the account's saved players.
+export async function replySaved(ui, players, status = 200) {
+  const waiting = ui.requests.filter(request => request.url === '/api/players/saved' && !request.method && !request.answered);
+  for (const request of waiting) {
+    request.answered = true;
+    await request.reply({ saved_players: players }, status);
+  }
+  return waiting.length;
 }

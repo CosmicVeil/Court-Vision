@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import test from 'node:test';
 import { act, createElement as h } from 'react';
 import { clearAuth, expireSession, getAuthToken, getScoring, getUser, isAuthenticated, login, setAuth, setScoring, signup } from '../src/utils/auth.js';
-import { client, router, storageFor } from './home-client-helpers.mjs';
+import { client, replySaved, router, storageFor } from './home-client-helpers.mjs';
 import { readFrontend, readSource } from './helpers.mjs';
 import { loadFrontendModule } from './render-helpers.mjs';
 
@@ -12,7 +12,7 @@ const load = path => loadFrontendModule(path).default;
 const Home = load('src/pages/Home.jsx');
 const AppShell = load('src/components/AppShell.jsx');
 const user = { first_name: 'Test', last_name: 'User', email: 'test@example.test' };
-const saved = { nba_favorites: JSON.stringify([{ id: 7, name: 'Private Favourite', team: 'TOR' }]) };
+const saved = [{ player_id: 7, player_name: 'Private Favourite', team: 'TOR' }];
 
 // What each page gets from the server when its token is rejected.
 const rejected = { status: 401, body: {} };
@@ -106,11 +106,8 @@ test('blocked storage is signed out, and login and signup say why they cannot fi
   assert.match(signedUp.message, /^Your account was created, but your browser is blocking storage/);
 });
 
-// Profile's requests in order, without the home page order card's own (home-order.test.mjs covers those).
-const sent = ui => ui.requests.filter(request => !request.url.endsWith('/profile/home-order'));
-
 async function openHome(t, token) {
-  const storage = storageFor(t, saved);
+  const storage = storageFor(t);
   if (token) setAuth(token, user);
   const ui = client(t);
   let location;
@@ -136,6 +133,7 @@ test('Home and the header follow a login and a logout made in another tab, toget
   const ui = await openHome(t);
   assert.deepEqual(ui.state(), OUT);
   await ui.otherTab(storage => { storage.setItem('authToken', 'x'); storage.setItem('user', JSON.stringify(user)); });
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
   await ui.otherTab(storage => { storage.removeItem('authToken'); storage.removeItem('user'); });
   assert.deepEqual(ui.state(), OUT);
@@ -144,6 +142,7 @@ test('Home and the header follow a login and a logout made in another tab, toget
 
 test('a session the server no longer accepts ends on Home itself, through the projections preview', async t => {
   const ui = await openHome(t, 'expired');
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
   await ui.requests.find(request => request.url.startsWith('/api/game-predictions')).reply(preview.body);
   assert.equal(getAuthToken(), null);
@@ -156,6 +155,7 @@ test('a valid session stays, and so does a login newer than the preview request'
   await act(async () => { setAuth('second', user); });
   await request.reply(preview.body);
   assert.equal(getAuthToken(), 'second');
+  await replySaved(ui, saved);
   assert.deepEqual(ui.state(), IN);
 });
 
@@ -177,7 +177,7 @@ test('a failed save is said out loud and on screen, not reported as done', async
   storage.setItem = () => { throw new Error('full'); };
   const ui = client(t);
   const HomeRanked = load('src/components/HomeRanked.jsx');
-  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [] }));
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: { status: 'loading', today: null, games: [], retry() {} } }));
   await ui.click(ui.button('Customize'));
   const message = () => ui.role('status').find(el => /order/i.test(el.textContent));
   await ui.click(ui.role('switch')[0]);
@@ -284,7 +284,7 @@ for (const step of ['load', 'save']) {
   test(`a late scoring ${step} cannot write onto the account that signed in since`, async t => {
     const ui = await openPage(t, Profile, 'old');
     if (step === 'save') {
-      await sent(ui)[0].reply(scoringBody);
+      await ui.requests[0].reply(scoringBody);
       await ui.click(ui.button('Save scoring'));
     }
     const late = ui.requests.at(-1);
@@ -306,10 +306,10 @@ for (const step of ['load', 'save']) {
 test('scoring that the browser will not store keeps the session and is not reported as stored', async t => {
   const ui = await openPage(t, Profile, 'valid');
   ui.storage.setItem = () => { throw new Error('full'); };
-  await sent(ui)[0].reply(scoringBody);
+  await ui.requests[0].reply(scoringBody);
   assert.equal(getAuthToken(), 'valid');
   await ui.click(ui.button('Save scoring'));
-  await sent(ui)[1].reply(scoringBody);
+  await ui.requests[1].reply(scoringBody);
   assert.equal(getAuthToken(), 'valid');
   assert.deepEqual(getUser(), user);
   assert.match(ui.container.textContent, /Saved to your account, but this browser couldn't store it/);
@@ -327,7 +327,7 @@ test('setScoring updates the stored user, and says when it could not', t => {
 
 async function submitDeletion(t) {
   const ui = await openPage(t, Profile, 'old');
-  await sent(ui)[0].reply(scoringBody);
+  await ui.requests[0].reply(scoringBody);
   await ui.click(ui.button('Delete account'));
   await ui.type(ui.byId('profile-delete-password'), 'x');
   await ui.dispatch(ui.container.all(el => el.tagName === 'FORM')[0], 'submit');
@@ -336,7 +336,7 @@ async function submitDeletion(t) {
 
 test('a finished account deletion signs out and returns Home', async t => {
   const ui = await submitDeletion(t);
-  await sent(ui)[1].reply({ success: true });
+  await ui.requests[1].reply({ success: true });
   assert.equal(getAuthToken(), null);
   assert.equal(ui.container.textContent, 'Home page');
 });
@@ -344,7 +344,7 @@ test('a finished account deletion signs out and returns Home', async t => {
 test('an account deletion that finishes after a newer login leaves that login and its page alone', async t => {
   const ui = await submitDeletion(t);
   await act(async () => { setAuth('new', other); });
-  await sent(ui)[1].reply({ success: true });
+  await ui.requests[1].reply({ success: true });
   assert.equal(getAuthToken(), 'new');
   assert.notEqual(ui.container.textContent, 'Home page');
   assert.equal(ui.button('Delete my account permanently'), undefined, 'the form does not stay armed for the other account');
@@ -353,7 +353,7 @@ test('an account deletion that finishes after a newer login leaves that login an
 test('a deleted account loses a newer sign-in of its own too', async t => {
   const ui = await submitDeletion(t);
   await act(async () => { setAuth('again', user); });
-  await sent(ui)[1].reply({ success: true });
+  await ui.requests[1].reply({ success: true });
   assert.equal(getAuthToken(), null);
   assert.equal(ui.container.textContent, 'Home page');
 });
@@ -410,7 +410,7 @@ test("Reset keeps another tab's opt-out, and an opt-out this tab could not save"
   const storage = storageFor(t);
   const ui = client(t);
   const HomeRanked = load('src/components/HomeRanked.jsx');
-  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [] }));
+  await ui.render(h(HomeRanked, { isLoggedIn: false, favourites: [], games: { status: 'loading', today: null, games: [], retry() {} } }));
   await ui.click(ui.button('Customize'));
   const isOn = () => ui.role('switch')[0].attrs['aria-checked'];
   storage.setItem(KEY, JSON.stringify({ v: 1, personalized: false, opens: {} }));

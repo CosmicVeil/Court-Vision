@@ -1,4 +1,5 @@
 import { STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED, formatPeriod, getGameDetailPath } from './liveGames.js';
+import { formatSeason } from './pageHero.js';
 import { formatDayLabel, formatTipoff, todayInEastern } from './gamePredictions.js';
 
 export const HOME_CARD_LIMIT = 4;
@@ -128,17 +129,18 @@ export function getTodaySummary(today) {
 
 const AVERAGES = [['ppg', 'PPG'], ['apg', 'APG'], ['rpg', 'RPG']];
 
-// One saved player on Home. Scheduled games' rosters carry his team and LAST season's averages (the
-// backend's season dataset; live box scores carry none). Without them the card shows what was saved
-// with him. Either way it says which. `game` is null for a day off and undefined while unknown.
+// One saved player on Home. His own averages come with the list, marked with their season. One starred
+// a moment ago has none yet, so the card falls back to the roster's, which are LAST season's (the
+// backend's season dataset; live box scores carry none). Either way it says which season. `game` is
+// null for a day off and undefined while unknown.
 export function getHomeFavourite(player, today) {
   const entry = rosterById(today).get(idOf(player.id));
-  const hasAverages = entry && AVERAGES.some(([key]) => Number.isFinite(entry.player[`season_${key}`]));
+  const hasAverages = !player.season && entry && AVERAGES.some(([key]) => Number.isFinite(entry.player[`season_${key}`]));
   const average = key => (hasAverages ? entry.player[`season_${key}`] : player.stats?.[`${key}_last`]);
   return {
     team: entry?.team ?? (player.team === 'UNK' ? null : player.team),
     position: player.position === 'UNK' ? entry?.player.position : player.position,
-    statsLabel: hasAverages ? 'Last season' : 'Averages when you saved this player',
+    statsLabel: hasAverages ? 'Last season' : player.season ? `${formatSeason(player.season)} season` : 'Season averages',
     stats: AVERAGES.map(([key, label]) => ({
       key, label, value: Number.isFinite(average(key)) ? average(key).toFixed(1) : '—',
     })),

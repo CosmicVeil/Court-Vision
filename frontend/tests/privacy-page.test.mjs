@@ -79,7 +79,9 @@ test("Privacy page documents localStorage keys and distinguishes logout from cle
   }
   assert.match(page, /random token that stops working after 24 hours/);
   assert.match(page, /account id, name, email and fantasy scoring setting, so we can show your profile/);
-  assert.match(page, /players you've favourited/);
+  assert.match(page, /only there if you favourited players before we moved favourites to accounts/);
+  assert.ok(page.includes("<code>nba_favorites_declined</code>") && favorites.includes("'nba_favorites_declined'"));
+  assert.doesNotMatch(page, /Your favourites[^<]*live only in your browser/);
   assert.match(page, /Logging out removes <code>authToken<\/code> and <code>user<\/code>/);
   assert.match(page, /clear this\s+site's data in your browser settings/);
 });
@@ -87,9 +89,10 @@ test("Privacy page documents localStorage keys and distinguishes logout from cle
 test("Privacy page says where the home page order and visit dates are kept, and when they go", () => {
   const page = readPrivacy().replace(/\s+/g, " ");
   const database = page.match(/aria-labelledby="privacy-account-title".*?<\/section>/)[0];
-  assert.match(database, /order of your home page sections, only if you set one/);
-  assert.match(database, /Reset removes it/);
+  assert.match(database, /order of your home page sections, only if you drag them into place under Customize on the home page while signed in/);
+  assert.match(database, /Switching personal order back on, or Reset, removes it/);
   assert.match(page, /holds your account id.*?It also holds your home page order, if you've set one/);
+  assert.match(page, /when you're logged out, the order you dragged the sections into/);
   assert.match(page, /Each account used in this browser has its own list, stored under its account id/);
   assert.match(page, /These dates are never sent to us or to Google Analytics/);
   assert.match(page, /Logging out keeps them.*?expire after two weeks/);
@@ -102,7 +105,7 @@ test("Privacy page describes account storage and third-party data handling", () 
   assert.match(page, /first name, last name and email/);
   assert.match(page, /salted hash\. We never store the password itself/);
   assert.match(page, /When you created your account/);
-  assert.match(page, /players you save and your fantasy scoring setting/);
+  assert.match(page, /players you save \(id, name, team, position and when you saved them\) and your fantasy scoring setting/);
   assert.match(page, /one-way hash of your sign-in token, not the token itself/);
   assert.match(page, /deleted\s+when you log out and expires after 24 hours/);
   assert.doesNotMatch(page, /only in the server's memory/);

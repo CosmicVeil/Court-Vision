@@ -8,10 +8,10 @@ from app import db
 from app.utils.home_order import HOME_SECTIONS, normalize_home_order
 from tests.test_current_season import SeasonRouteTestCase
 
-ORDER = ['leaders', 'games', 'favourites', 'nextGame']
+ORDER = ['leaders', 'games', 'reportCard', 'favourites', 'nextGame']
 AUTH = {'Authorization': 'Bearer test'}
-UNUSABLE = ('games', {}, 5, [], ORDER[:3], ORDER + ['games'], ORDER[:3] + ['leaders'], ORDER[:3] + ['stats'],
-            ORDER[:3] + [None], ORDER[:3] + [{}])
+UNUSABLE = ('games', {}, 5, [], ORDER[:4], ORDER + ['games'], ORDER[:4] + ['leaders'], ORDER[:4] + ['stats'],
+            ORDER[:4] + [None], ORDER[:4] + [{}], ['games', 'favourites', 'nextGame', 'leaders'])
 
 
 class NormalizeHomeOrderTests(unittest.TestCase):

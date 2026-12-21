@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import HomeOrderSettings from '../components/HomeOrderSettings';
 import PageHero from '../components/PageHero';
 import { API_ENDPOINTS, buildApiUrl } from '../config/api';
 import useSession from '../hooks/useSession';
@@ -11,9 +10,9 @@ import { enterDelay } from '../utils/scrollReveal';
 import './Profile.css';
 import AppearancePreferences from '../components/AppearancePreferences';
 
-// Account settings: the order of the Home page (HomeOrderSettings) and fantasy scoring, a platform preset
-// or custom points per stat. Scoring is saved to the account (PUT /api/profile/scoring) and mirrored
-// onto the stored user, which is where main.jsx reads it to send with every API request.
+// Account settings. Today that is fantasy scoring: a platform preset or custom points per stat,
+// saved to the account (PUT /api/profile/scoring) and mirrored onto the stored user, which is
+// where main.jsx reads it to send with every API request.
 function Profile() {
   const { isLoggedIn, user, accountKey } = useSession();
   const [expired, setExpired] = useState(false);
@@ -174,8 +173,7 @@ function AccountSettings({ user, onExpired }) {
         />
 
         <AppearancePreferences />
-        <HomeOrderSettings endSession={endSession} />
-        <section className="profile-card" aria-labelledby="profile-scoring-title" data-enter style={enterDelay(2)}>
+        <section className="profile-card" aria-labelledby="profile-scoring-title" data-enter style={enterDelay(1)}>
           <p className="profile-eyebrow">FANTASY</p>
           <h2 id="profile-scoring-title">Scoring</h2>
           <p className="profile-note">
@@ -252,7 +250,7 @@ function AccountSettings({ user, onExpired }) {
           )}
         </section>
 
-        <section className="profile-card profile-danger" aria-labelledby="profile-delete-title" data-enter style={enterDelay(3)}>
+        <section className="profile-card profile-danger" aria-labelledby="profile-delete-title" data-enter style={enterDelay(2)}>
           <p className="profile-eyebrow">ACCOUNT</p>
           <h2 id="profile-delete-title">Delete account</h2>
           <p className="profile-note">

@@ -3,17 +3,19 @@ import LockIcon from '../components/LockIcon';
 import FavouriteStar from '../components/FavouriteStar';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { isFavorite, toggleFavorite, getFavorites } from '../utils/favorites';
+import { loadFavorites, toggleFavorite } from '../utils/favoritesStore';
 import { getScoring, isAuthenticated } from '../utils/auth';
 import { fptsTitle } from '../utils/fantasy';
 import { buildApiUrl } from '../config/api';
 import { scrollToIfAbove } from '../utils/scroll';
 import { playerPath } from '../utils/playerPage';
 import FilterBar from '../components/FilterBar';
+import { ModuleNote } from '../components/HomeModule';
 import PageHero from '../components/PageHero';
 import Pagination from '../components/Pagination';
 import PlayerCard from '../components/PlayerCard';
 import PlayerHeadshot from '../components/PlayerHeadshot';
+import useFavorites from '../hooks/useFavorites';
 import useFlip from '../hooks/useFlip';
 import useListQuery from '../hooks/useListQuery';
 import ScrollReveal from '../components/ScrollReveal';
@@ -50,7 +52,7 @@ const Stats = () => {
   const [positions, setPositions] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
   const [totalPlayers, setTotalPlayers] = useState(0);
-  const [favorites, setFavorites] = useState(new Set()); // Track favorites for re-renders
+  const { ids: favorites, status: favoritesStatus } = useFavorites();
   const [showAuthModal, setShowAuthModal] = useState(false);
   const navigate = useNavigate();
   const gridRef = useRef(null);
@@ -63,30 +65,12 @@ const Stats = () => {
   };
 
 
-
-  // Load favorites on mount
-  useEffect(() => {
-    const loadFavorites = () => {
-      const favList = getFavorites();
-      setFavorites(new Set(favList.map(f => f.id)));
-    };
-    loadFavorites();
-  }, []);
-
   const handleFavoriteToggle = (player) => {
     if (!isAuthenticated()) {
       setShowAuthModal(true);
       return;
     }
-    const wasFavorite = isFavorite(player.id);
     toggleFavorite(player);
-    const newFavorites = new Set(favorites);
-    if (wasFavorite) {
-      newFavorites.delete(player.id);
-    } else {
-      newFavorites.add(player.id);
-    }
-    setFavorites(newFavorites);
   };
 
   // A row opens the player page (its name and the cards are links); the row is its placeholder while
@@ -237,6 +221,10 @@ const Stats = () => {
         ]}
         onClear={clearFilters}
       />
+
+      {favoritesStatus === 'error' && (
+        <ModuleNote onRetry={loadFavorites}>Couldn't load your favourites, so saved players aren't marked.</ModuleNote>
+      )}
 
       {/* View Mode and Sorting */}
       <div className="controls-section" ref={resultsRef}>

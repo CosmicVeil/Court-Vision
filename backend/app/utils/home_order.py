@@ -1,9 +1,9 @@
 """The order a signed-in user chose for the movable sections of Home.
 
 Stored as a JSON list of section ids on the user's row; NULL means automatic. The same ids, in the
-same default order, are ACCOUNT_MODULES in frontend/src/utils/homeModules.js.
+same default order, are RANKED_MODULES in frontend/src/utils/homeModules.js.
 """
-HOME_SECTIONS = ('games', 'favourites', 'nextGame', 'leaders')
+HOME_SECTIONS = ('games', 'favourites', 'nextGame', 'leaders', 'reportCard')
 
 
 def normalize_home_order(value):

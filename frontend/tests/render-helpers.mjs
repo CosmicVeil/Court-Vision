@@ -9,11 +9,12 @@ import { readFrontend } from './helpers.mjs';
 
 // Use Vite's installed esbuild to load real JSX and extensionless imports in Node.
 // Everything stays in memory: no dev server, generated files, CSS or image requests.
-export function loadFrontendModule(path, extraExports = [], moduleOverrides = {}) {
+// `prelude` adds imports to the module, to reach things that must share its copy of their state.
+export function loadFrontendModule(path, extraExports = [], moduleOverrides = {}, prelude = '') {
   const filename = fileURLToPath(new URL(`../${path}`, import.meta.url));
   const result = buildSync({
     stdin: {
-      contents: readFrontend(path) + (extraExports.length ? `\nexport { ${extraExports.join(', ')} };` : ''),
+      contents: prelude + readFrontend(path) + (extraExports.length ? `\nexport { ${extraExports.join(', ')} };` : ''),
       sourcefile: filename,
       resolveDir: dirname(filename),
       loader: 'jsx',

@@ -34,7 +34,7 @@ def create_app(load_data: bool = True) -> Flask:
     CORS(app, resources={
         r"/api/*": {
             "origins": cors_origins(),
-            "methods": ["GET", "POST", "PUT", "OPTIONS"],
+            "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
             "allow_headers": ["Content-Type", "Authorization", "X-Fantasy-Scoring"],
             "supports_credentials": False
         }

@@ -57,9 +57,10 @@ function Privacy() {
             <ul className="privacy-list">
               <li><code>authToken</code> keeps you signed in. It's a random token that stops working after 24 hours.</li>
               <li><code>user</code> holds your account id, name, email and fantasy scoring setting, so we can show your profile. It also holds your home page order, if you've set one.</li>
-              <li><code>nba_favorites</code> is the list of players you've favourited.</li>
+              <li><code>nba_favorites</code> is only there if you favourited players before we moved favourites to accounts. We ask before adding that old list to your account, and remove it from your browser once every player is saved.</li>
+              <li><code>nba_favorites_declined</code> holds the account ids that answered No to that question, so we don't ask them again. It goes when the old list does.</li>
               <li><code>courtvision-theme</code> remembers whether you picked light or dark mode.</li>
-              <li><code>courtvision-home</code> remembers which days you opened a few sections, for two weeks, so your home page can show what you use most first. It saves only the dates, and whether you switched this off. Each account used in this browser has its own list, stored under its account id, and so do visits while logged out. These dates are never sent to us or to Google Analytics. You can switch it off or reset it under Customize on the home page.</li>
+              <li><code>courtvision-home</code> remembers which days you opened a few sections, for two weeks, so your home page can show what you use most first. It saves only the dates, whether you switched this off and, when you're logged out, the order you dragged the sections into. Each account used in this browser has its own list, stored under its account id, and so do visits while logged out. These dates are never sent to us or to Google Analytics. You can switch it off or reset it under Customize on the home page.</li>
             </ul>
             <p>
               Logging out removes <code>authToken</code> and <code>user</code>. Reset on the home page clears your dates in{" "}
@@ -75,8 +76,8 @@ function Privacy() {
               <li>Your first name, last name and email, so you can sign in and see your profile.</li>
               <li>Your password, stored only as a salted hash. We never store the password itself.</li>
               <li>When you created your account.</li>
-              <li>The players you save and your fantasy scoring setting, so they're there next time.</li>
-              <li>The order of your home page sections, only if you set one on your <Link to="/profile">Profile page</Link>. Reset removes it.</li>
+              <li>The players you save (id, name, team, position and when you saved them) and your fantasy scoring setting, so they're there on any device you sign in on.</li>
+              <li>The order of your home page sections, only if you drag them into place under Customize on the home page while signed in. Switching personal order back on, or Reset, removes it.</li>
             </ul>
             <p>
               When you sign in, we store a one-way hash of your sign-in token, not the token itself. It's deleted
@@ -144,8 +145,8 @@ function Privacy() {
             </p>
             <p>
               Deleting your account also removes its visit dates from the browser you do it in; in any other browser they
-              stay until you clear this site's data. Your favourites and light/dark choice live only in your browser, so they
-              stay there until you clear this site's data too.
+              stay until you clear this site's data. Your light/dark choice lives only in your browser, along with any old
+              favourites list you haven't moved to an account, so it stays there until you clear this site's data too.
             </p>
           </section>
 
