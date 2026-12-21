@@ -20,6 +20,6 @@ test("runtime source has no remaining CourtVision port 5000 references", () => {
 test("AI Predictions uses the shared configured endpoint", () => {
   const source = readSource("AIPredictions.jsx");
   assert.match(source, /API_ENDPOINTS/);
-  assert.match(source, /fetch\(API_ENDPOINTS\.aiPredictions\)/);
+  assert.match(source, /fetch\(API_ENDPOINTS\.aiPredictions, /);
   assert.doesNotMatch(source, /fetch\(["']\/api\/ai-predictions["']\)/);
 });

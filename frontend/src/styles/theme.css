@@ -12,6 +12,7 @@
   --color-ember-orange: #f27c45;
   --accent-primary: var(--color-ember-orange);
   --accent-fill: #f27c45;
+  --text-on-accent: #111317;
   --accent-glow: transparent;
   --border-focus: var(--color-ember-orange);
   --positive: #72d894;
@@ -50,6 +51,7 @@
   --border-glass: #d8d6ce;
   --color-ember-orange: #b94925;
   --accent-fill: #b94925;
+  --text-on-accent: #ffffff;
   --positive: #187940;
   --negative: #bb3038;
   --warning: #856016;
@@ -71,7 +73,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   backdrop-filter: none;
 }
 [data-theme="dark"] .header { background: #111317; }
-.header-title { display: flex; align-items: center; gap: 7px; color: #fff; -webkit-text-fill-color: #fff; font: 800 21px var(--font-heading); letter-spacing: -.8px; text-transform: none; white-space: nowrap; }
+.header-title { display: flex; align-items: center; min-height: 44px; gap: 7px; color: #fff; -webkit-text-fill-color: #fff; font: 800 21px var(--font-heading); letter-spacing: -.8px; text-transform: none; white-space: nowrap; }
 .brand-mark { width: 31px; height: 25px; color: #f27c45; }
 .header-nav { height: 100%; gap: 6px; }
 .header-nav a { display: flex; align-items: center; height: 100%; padding: 0 9px; color: #dbe1de; font-size: 12px; letter-spacing: 0; text-transform: none; border-radius: 0; border-bottom: 3px solid transparent; }
@@ -139,6 +141,24 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .appearance-preview--dark i { background: #30343b; }
 .profile-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .profile-button, .cta-button.primary, .empty-cta, .auth-submit, .view-btn.active, .sort-btn.active { background: var(--accent-fill); color: #fff; box-shadow: none; }
+/* Auth prompts share one palette, including the outlined Create Account action. */
+.predictions-locked .empty-cta,
+.prediction-auth-actions .empty-cta {
+  color: var(--text-on-accent);
+  background: var(--accent-fill);
+  border: 1px solid var(--accent-fill);
+}
+:root .empty-cta.prediction-auth-secondary {
+  color: var(--text-primary);
+  background: var(--surface);
+  border-color: var(--border-glass);
+}
+:root .empty-cta.prediction-auth-secondary:hover {
+  background: var(--surface-subtle);
+  border-color: var(--accent-fill);
+}
+.predictions-locked-title { color: var(--text-primary); }
+.predictions-locked-desc { color: var(--text-secondary); }
 .profile-button { border-radius: 6px; }
 
 /* Preserve the full basketball choreography, recolor its stage and props. */
@@ -150,18 +170,11 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .cv-word--court .cv-letter { color: var(--color-ember-orange); }
 .cv-word--vision .cv-letter { color: var(--text-primary); }
 .home-section { padding-block: 32px; }
-.home-section-head { align-items: flex-start; text-align: left; margin-bottom: 20px; }
 .home-section-title { font-size: clamp(24px, 2.6vw, 32px); text-transform: none; letter-spacing: -.8px; }
 .home-section-lead { margin: 0; font-size: 14px; }
-.home-section-title .text-ember { color: inherit; }
-.featured-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; }
-.model-accuracy-block { max-width: 1200px; }
-.how-it-works-container { max-width: 1200px; text-align: left; }
-.step-item { text-align: left; }
-.step-content h3, .pra-name { text-transform: none; letter-spacing: -.3px; }
 
 @media (max-width: 768px) {
-  .header { padding-inline: 16px; }
+  .header, .header.scrolled { padding-inline: 16px; }
   .header-title { font-size: 20px; }
   .ph-stats { gap: 12px; }
   .ph-stats > div + div { padding-left: 12px; }
@@ -205,7 +218,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .lg-hero .stats-nav-top, .recommendations-header .stats-nav-top { justify-content: flex-start; }
 .lg-stat-strip { max-width: none; margin-inline: 0; border-bottom: 1px solid var(--border-glass); padding-block: 16px; }
 .lg-meta-row { justify-content: flex-start; }
-.lg-page > .lg-tabs { margin-left: max(0px, calc((100% - 1200px) / 2)); }
+.lg-page > .lg-tabs { margin-left: max(0px, calc((100% - var(--content-width)) / 2)); }
 .standings-conf { min-width: 0; }
 .standings-table { min-width: 620px; }
 .standings-table th:first-child, .standings-table td:first-child { width: 7%; }
@@ -257,7 +270,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .ph-stats dd { font-weight: 700; }
 .ph-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); padding-block: 12px; }
 .tilt-card::before { background: none; }
-:where(.game-card, .player-card, .stats-modal-container, .auth-card, .profile-card, .featured-card, .spotlight-card, .table-wrapper) { backdrop-filter: none; }
+:where(.game-card, .player-card, .stats-modal-container, .auth-card, .profile-card, .spotlight-card, .table-wrapper) { backdrop-filter: none; }
 .pc-card { border-radius: 5px; }
 .pc-head:has(> .pc-matchup) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, .8fr); align-items: start; gap: 12px; }
 .pc-head > .pc-matchup { border-left: 1px solid var(--border-glass); padding-left: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
@@ -285,14 +298,8 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .game-predictions-page .pc-head .pc-badge { color: var(--text-secondary); }
 .game-predictions-page .pc-stat dt { font-size: 12px; letter-spacing: 0; }
 .game-predictions-page .tilt-cta { font-size: 14px; }
-.home-section-head [data-slot="eyebrow"] { display: none; }
 .home-section-title { margin-bottom: 6px; }
 .home-section { padding-block: 24px; }
-.steps-container { gap: 16px; }
-.step-item { background: transparent; border: 0; border-right: 1px solid var(--border-glass); border-radius: 0; padding: 12px; }
-.step-item:last-child { border-right: 0; }
-.step-number { font: 600 20px var(--font-body); width: 30px; height: 30px; border: 1px solid var(--color-ember-orange); border-radius: 50%; display: grid; place-items: center; }
-.step-connector { display: none; }
 .home-cta { border-top: 1px solid var(--border-glass); }
 .auth-field input, .profile-weight input { border-color: var(--border-glass); border-radius: 5px; background: var(--surface); }
 .stats-modal-container { box-shadow: none; }
@@ -316,8 +323,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 }
 :root { --content-width: 1308px; }
 .page-hero, .pc-grid, .fb, .sorting-section, .pm-toggle-wrap, .gp-slate, .gp-results-caption,
-.lg-content, .lg-hero, .recommendations-header, .ai-content, .ai-predictions-container,
-.featured-container, .how-it-works-container, .model-accuracy-block { max-width: var(--content-width); }
+.lg-content, .lg-hero, .recommendations-header, .ai-predictions-container { max-width: var(--content-width); }
 .game-predictions-page .pc-head { min-height: 82px; }
 .gp-game .gm-joiner { color: inherit; }
 .pc-badge.is-accent { background: transparent; }
@@ -343,7 +349,6 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
   .predictions-container:not(.game-predictions-page) .pc-head { grid-column: 1 / -1; padding-right: 150px; }
   .predictions-container:not(.game-predictions-page) .pc-card > .tilt-cta { position: absolute; top: 20px; right: 20px; padding: 0; border: 0; }
   .predictions-container:not(.game-predictions-page) .pc-extra { border-left: 1px solid var(--border-glass); padding-left: 16px; }
-  .next-game-preview .pc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 1050px) { .spotlight-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) {
@@ -356,7 +361,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .contact-ambient, .privacy-ambient { display: none; }
 .tp-hero { background: var(--surface); border-color: var(--border-glass); }
 .game-logo, .team-logo, .tp-logo { filter: none; }
-.home-cta::before, .lg-live-page .game-card::after { background: none; }
+.lg-live-page .game-card::after { background: none; }
 .table-wrapper, .controls-section { max-width: var(--content-width); }
 .players-table th, .players-table td { padding: 8px 12px; }
 .players-table .player-name-cell strong { font-family: var(--font-body); font-size: 14px; font-weight: 700; }

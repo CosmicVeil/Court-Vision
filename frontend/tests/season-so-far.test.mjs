@@ -85,5 +85,5 @@ test('Recommendations adds the so-far row and preserves improvement calculations
 
 test('missing age shows a dash on the player page and is hidden in search results', () => {
   assert.match(readSource('PlayerProfile.jsx'), /<strong>Age:<\/strong> \{player\.age \?\? '—'\}/);
-  assert.match(readSource('Home.jsx'), /\{player\.age != null && ` · Age \$\{player\.age\}`\}/);
+  assert.match(readSource('PlayerSearch.jsx'), /\{player\.age != null && ` · Age \$\{player\.age\}`\}/);
 });

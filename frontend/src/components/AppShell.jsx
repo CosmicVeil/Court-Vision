@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import BackToTop from './BackToTop';
+import FavouritesNotice from './FavouritesNotice';
 import PageMeta from './PageMeta';
 import SiteHeader from './SiteHeader';
+import { recordModuleOpen } from '../utils/homeModules';
 import { shouldResetScroll } from '../utils/scroll';
 
 // Layout route: draws what every page shares, then the matched page in <Outlet />.
@@ -20,12 +22,29 @@ export default function AppShell() {
     previousPathRef.current = pathname;
   }, [pathname, navigationType]);
 
+  // Home orders its modules by what this device opens often (kept in localStorage only).
+  useEffect(() => { recordModuleOpen(pathname); }, [pathname]);
+
+  // A plain #main-content jump would add a history entry without React Router's state, losing things
+  // like the page to return to after login.
+  const contentRef = useRef(null);
+  const skipToContent = event => {
+    event.preventDefault();
+    contentRef.current.focus({ preventScroll: true });
+    contentRef.current.scrollIntoView();
+  };
+
   return (
     <>
       <PageMeta />
+      <a href="#main-content" className="skip-link" onClick={skipToContent}>Skip to main content</a>
       <SiteHeader />
-      <Outlet />
+      {/* Where the skip link lands. Not the landmark: each page has its own <main> (App.jsx). */}
+      <div id="main-content" ref={contentRef} tabIndex={-1}>
+        <Outlet />
+      </div>
       <BackToTop />
+      <FavouritesNotice />
     </>
   );
 }

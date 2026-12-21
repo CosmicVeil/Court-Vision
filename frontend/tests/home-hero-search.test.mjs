@@ -6,9 +6,12 @@ import { loadFrontendModule, renderComponent } from './render-helpers.mjs';
 // Home reads the login state from localStorage while rendering; effects (fetches, scroll) never run here.
 globalThis.localStorage ??= { getItem: () => null, setItem() {}, removeItem() {} };
 
-const { default: Home, heroUiVars, heroResultsMaxHeight, fitHeroResults, searchDropdown } = loadFrontendModule(
-  'src/pages/Home.jsx', ['heroUiVars', 'heroResultsMaxHeight', 'fitHeroResults', 'searchDropdown']);
-const home = readSource('Home.jsx');
+const { default: Home } = loadFrontendModule('src/pages/Home.jsx');
+const { heroUiVars, isHeroUiHidden } = loadFrontendModule('src/components/HomeIntro.jsx', ['heroUiVars', 'isHeroUiHidden']);
+const { heroResultsMaxHeight, fitHeroResults, searchDropdown, nextOption, statusText } = loadFrontendModule(
+  'src/components/PlayerSearch.jsx', ['heroResultsMaxHeight', 'fitHeroResults', 'searchDropdown', 'nextOption', 'statusText']);
+const intro = readSource('HomeIntro.jsx');
+const search = readSource('PlayerSearch.jsx');
 const css = readSource('Home.css');
 const rule = selector => {
   const at = css.indexOf(`${selector} {`);
@@ -27,7 +30,7 @@ test('the player search sits in the hero, between the subtitle and the call-to-a
   assert.ok(subtitle < search && search < cta, 'search comes after the subtitle and before the buttons');
   assert.ok(cta < heroEnd, 'all of it is inside the hero section');
   assert.equal(html.match(/class="search-input-field"/g)?.length, 1, 'there is only one player search');
-  assert.match(html, /<div class="hero-search-wrapper" data-enter="true"/, 'it enters with the rest of the hero UI');
+  assert.match(html, /<div (?=[^>]*class="hero-search-wrapper")[^>]*data-enter="true"/, 'it enters with the rest of the hero UI');
 });
 
 test('the separate "Find a player" section further down is gone', () => {
@@ -44,15 +47,22 @@ test('the hero UI fades out over the first 12% of the intro and stops taking cli
   assert.deepEqual(heroUiVars(1), { '--cv-ui-op': 0, '--cv-ui-pointer': 'none' });
 });
 
+test('the invisible hero UI also leaves the tab order, at the same point it turns transparent', () => {
+  for (const p of [0, 0.06, 0.119, 0.12, 0.5, 1]) {
+    assert.equal(isHeroUiHidden(p), heroUiVars(p)['--cv-ui-op'] === 0, `p=${p}`);
+  }
+  assert.match(intro, /uiRef\.current\.inert = isHeroUiHidden\(p\);/);
+});
+
 test('the scroll handler applies the hero UI vars, and CSS turns them into opacity and pointer events', () => {
-  assert.match(home, /for \(const \[name, value\] of Object\.entries\(heroUiVars\(p\)\)\) el\.style\.setProperty\(name, value\);/);
+  assert.match(intro, /for \(const \[name, value\] of Object\.entries\(heroUiVars\(p\)\)\) el\.style\.setProperty\(name, value\);/);
   const ui = rule('.cv-hero-ui');
   assert.match(ui, /opacity: var\(--cv-ui-op, 1\);/);
   assert.match(ui, /pointer-events: var\(--cv-ui-pointer, auto\);/, 'defaults to clickable when no var is set');
 });
 
 test('reduced motion clears the inline vars, so the still hero UI stays visible and clickable', () => {
-  assert.match(home, /if \(reducedMotion\.matches\) \{\s*if \(heroRef\.current\) heroRef\.current\.style\.cssText = '';\s*return;\s*\}/);
+  assert.match(intro, /if \(reducedMotion\.matches\) \{\s*if \(heroRef\.current\) heroRef\.current\.style\.cssText = '';\s*if \(uiRef\.current\) uiRef\.current\.inert = false;\s*return;\s*\}/);
   const reducedCss = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'));
   assert.doesNotMatch(reducedCss, /pointer-events/);
 });
@@ -96,8 +106,9 @@ test('the results cap follows the header height and never goes negative', () => 
   assert.deepEqual(noHeader.set, { '--hero-results-max': '284px' }, 'an unset header height counts as 0');
 });
 
-test('Home measures the room once results open and again on resize, not on every scroll', () => {
-  assert.match(home, /useEffect\(\(\) => \{\s*if \(!showDropdown\) return;\s*const fit = \(\) => fitHeroResults\(searchContainerRef\.current\);\s*fit\(\);\s*window\.addEventListener\('resize', fit\);\s*return \(\) => window\.removeEventListener\('resize', fit\);\s*\}, \[showDropdown\]\);/);
+test('the intro search measures the room once results open and again on resize, not on every scroll', () => {
+  assert.match(search, /useEffect\(\(\) => \{\s*if \(!opensUp \|\| dropdown === null\) return undefined;\s*const fit = \(\) => fitHeroResults\(wrapperRef\.current\);\s*fit\(\);\s*window\.addEventListener\('resize', fit\);\s*return \(\) => window\.removeEventListener\('resize', fit\);\s*\}, \[opensUp, dropdown\]\);/);
+  assert.match(intro, /<PlayerSearch opensUp /);
 });
 
 test('the search shows results, a no-match note, or nothing, and a closed list shows nothing', () => {
@@ -111,11 +122,47 @@ test('the search shows results, a no-match note, or nothing, and a closed list s
   assert.equal(searchDropdown({ ...base, resultCount: 0, open: false }), null);
 });
 
+test('a failed search says so instead of claiming nobody matched', () => {
+  const failed = { query: 'jam', isSearching: false, failed: true, resultCount: 0, open: true };
+  assert.equal(searchDropdown(failed), 'error');
+  assert.equal(searchDropdown({ ...failed, isSearching: true }), null, 'not while a new search is running');
+  assert.equal(searchDropdown({ ...failed, open: false }), null);
+  assert.equal(statusText('error', 0), 'Search unavailable');
+  assert.match(search, /if \(!response\.ok\) throw/);
+});
+
+test('the result count is announced, singular and plural', () => {
+  assert.match(statusText('results', 1), /^1 player found/);
+  assert.match(statusText('results', 15), /^15 players found/);
+  assert.equal(statusText('no-results', 0), 'No players found');
+  assert.equal(statusText(null, 0), '');
+  assert.match(search, /role="status">\{statusText\(dropdown, players\.length\)\}/);
+});
+
+test('the arrow keys walk the results and wrap through the text field', () => {
+  assert.equal(nextOption('ArrowDown', -1, 3), 0);
+  assert.equal(nextOption('ArrowDown', 1, 3), 2);
+  assert.equal(nextOption('ArrowDown', 2, 3), -1);
+  assert.equal(nextOption('ArrowUp', -1, 3), 2);
+  assert.equal(nextOption('ArrowUp', 0, 3), -1);
+  assert.equal(nextOption('Enter', 1, 3), 1);
+});
+
+test('the search is a labelled combobox, closed until there are results', () => {
+  const html = renderComponent(Home, {});
+  const input = html.match(/<input[^>]*class="search-input-field"[^>]*>/)[0];
+  assert.match(input, /role="combobox"/);
+  assert.match(input, /aria-expanded="false"/);
+  assert.match(input, /aria-label="Search NBA players by name"/);
+  assert.match(search, /role="listbox" id=\{listId\}/);
+  assert.match(search, /role="option" aria-selected=\{index === active\}/);
+});
+
 test('Escape and clicks outside close the list; typing or focusing the bar reopens it', () => {
-  assert.match(home, /!searchContainerRef\.current\.contains\(e\.target\)\) \{\s*setResultsOpen\(false\);/);
-  assert.match(home, /if \(e\.key === "Escape"\) \{\s*setResultsOpen\(false\);/);
-  assert.match(home, /onChange=\{\(e\) => \{ setSearchQuery\(e\.target\.value\); setResultsOpen\(true\); \}\}/);
-  assert.match(home, /onFocus=\{\(\) => setResultsOpen\(true\)\}/);
-  assert.match(home, /\{dropdown === 'results' && \(/);
-  assert.match(home, /\{dropdown === 'no-results' && \(/);
+  assert.match(search, /if \(!wrapperRef\.current\?\.contains\(event\.target\)\) setOpen\(false\);/);
+  assert.match(search, /if \(event\.key === 'Escape'\) \{\s*setOpen\(false\);/);
+  assert.match(search, /onChange=\{event => \{ setQuery\(event\.target\.value\); setOpen\(true\); \}\}/);
+  assert.match(search, /onFocus=\{\(\) => setOpen\(true\)\}/);
+  assert.match(search, /\{showList && \(/);
+  assert.match(search, /\{\(dropdown === 'no-results' \|\| dropdown === 'error'\) && \(/);
 });

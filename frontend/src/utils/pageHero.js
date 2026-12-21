@@ -38,10 +38,11 @@ function build(ready, rows) {
   return rows.map(([key, label, value]) => ({ key, label, value: ready ? value : PLACEHOLDER }));
 }
 
-export function getStatsHeroStats({ ready, total, year, sort, order, page, totalPages } = {}) {
+// `former`: the list is former players, each at their own final season, so no single season applies.
+export function getStatsHeroStats({ ready, total, year, former = false, sort, order, page, totalPages } = {}) {
   return build(ready, [
     ['players', 'Players', countValue(total)],
-    ['season', 'Season', formatSeason(year)],
+    ['season', 'Season', former ? 'Past seasons' : formatSeason(year)],
     ['sort', 'Sorted by', sortValue(STATS_SORT_LABELS, sort, order)],
     ['page', 'Page', pageValue(page, totalPages)],
   ]);
@@ -59,7 +60,7 @@ export function getPredictionsHeroStats({ ready, total, sort, order, page, total
 
 const finite = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? null : Number(value));
 
-// Favourites are read from localStorage, so `ready` is only false for the first render.
+// `ready` is false until the account's list has loaded, so a failed load never reads as 0 saved.
 export function getFavouritesHeroStats({ ready, favorites = [] } = {}) {
   const scorers = favorites
     .map(player => ({ name: player.name, ppg: finite(player.stats?.ppg_last) }))

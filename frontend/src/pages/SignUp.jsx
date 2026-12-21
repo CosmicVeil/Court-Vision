@@ -101,7 +101,6 @@ const SignUp = () => {
 
     if (result.success) {
       navigate(redirectTo, { replace: true });
-      window.location.reload();
     } else {
       setSubmitError(result.message || "Failed to create account. Please try again.");
     }

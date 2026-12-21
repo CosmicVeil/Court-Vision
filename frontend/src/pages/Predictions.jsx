@@ -4,16 +4,19 @@ import LockIcon from '../components/LockIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FilterBar from '../components/FilterBar';
+import { ModuleNote } from '../components/HomeModule';
 import PageHero from '../components/PageHero';
 import Pagination from '../components/Pagination';
 import PlayerCard from '../components/PlayerCard';
+import PlayerHeadshot from '../components/PlayerHeadshot';
 import PredictionModeToggle from '../components/PredictionModeToggle';
+import useFavorites from '../hooks/useFavorites';
 import useFlip from '../hooks/useFlip';
 import useListQuery from '../hooks/useListQuery';
 import ScrollReveal from '../components/ScrollReveal';
 import { PREDICTION_STATS } from '../config/predictionStats';
-import { getFavorites, toggleFavorite } from '../utils/favorites';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { loadFavorites, toggleFavorite } from '../utils/favoritesStore';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import { buildApiUrl } from '../config/api';
 import { scrollToIfAbove } from '../utils/scroll';
 import { playerPath } from '../utils/playerPage';
@@ -67,8 +70,9 @@ const nextSortQuery = (sortBy, sortOrder, field) => (
     : { sort: field, order: field === 'name' ? 'asc' : 'desc', page: 1 }
 );
 
-// One row per player. The row opens the player page; the name is also a real button so keyboard
-// users can reach it (its click bubbles up to the row), and the star stops its own click.
+// One row per player. The row opens the player page; the name is also a real link (for keyboards,
+// crawlers and new tabs) that stops its click so the row doesn't navigate a second time, and the
+// star stops its own click.
 function PredictionsTable({ players, sortBy, sortOrder, loading, favoriteIds, onSort, onOpen, onToggleFavorite }) {
   const columns = getPredictionTableColumns(sortBy);
   const sortHeader = (field, label) => (
@@ -99,7 +103,11 @@ function PredictionsTable({ players, sortBy, sortOrder, loading, favoriteIds, on
               return (
                 <tr key={player.id || idx} className="stats-row-clickable" onClick={() => onOpen(player)}>
                   <td className="player-name-cell">
-                    <strong><button type="button" className="table-row-open">{player.name}</button></strong>
+                    <span className="player-name-with-photo">
+                      <PlayerHeadshot playerId={player.id} name={player.name} className="player-row-photo" />
+                      <strong><Link to={playerPath(player)} state={{ player }} className="table-row-open"
+                        onClick={(event) => event.stopPropagation()}>{player.name}</Link></strong>
+                    </span>
                   </td>
                   <td><span className="team-badge-table">{player.team}</span></td>
                   <td><span className="position-badge-table">{player.position}</span></td>
@@ -149,7 +157,7 @@ const Predictions = () => {
   const [positions, setPositions] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
   const [totalPlayers, setTotalPlayers] = useState(0);
-  const [favoriteIds, setFavoriteIds] = useState(new Set());
+  const { ids: favoriteIds, status: favoritesStatus } = useFavorites();
   const [showAuthModal, setShowAuthModal] = useState(false);
   // True when the server returned only the signed-out preview slice.
   const [isPreview, setIsPreview] = useState(!isAuthenticated());
@@ -164,10 +172,6 @@ const Predictions = () => {
     scrollToIfAbove(resultsRef.current);
   };
 
-  useEffect(() => {
-    setFavoriteIds(new Set(getFavorites().map((favorite) => favorite.id)));
-  }, []);
-
   const handleFavoriteToggle = (event, player) => {
     event.stopPropagation();
 
@@ -176,16 +180,7 @@ const Predictions = () => {
       return;
     }
 
-    const isNowFavorite = toggleFavorite(toFavoritePlayer(player));
-    setFavoriteIds((currentIds) => {
-      const nextIds = new Set(currentIds);
-      if (isNowFavorite) {
-        nextIds.add(player.id);
-      } else {
-        nextIds.delete(player.id);
-      }
-      return nextIds;
-    });
+    toggleFavorite(toFavoritePlayer(player));
   };
 
   const handlePlayerClick = (player) => {
@@ -208,6 +203,7 @@ const Predictions = () => {
   }, [currentPage, searchTerm, selectedTeam, selectedPosition, sortBy, sortOrder]);
 
   const fetchPredictions = async (signal) => {
+    const token = getAuthToken();
     try {
       setLoading(true);
       const params = new URLSearchParams({
@@ -231,11 +227,8 @@ const Predictions = () => {
       if (signal.aborted) return;
       setPredictions(data.predictions || []);
       setIsPreview(Boolean(data.preview));
-      if (data.preview && isAuthenticated()) {
-        // A stored token that the server rejected has expired: drop it and ask to sign in again.
-        clearAuth();
-        setSessionExpired(true);
-      }
+      // A stored token that the server rejected has expired: drop it and ask to sign in again.
+      if (data.preview && expireSession(token)) setSessionExpired(true);
       setTotalPages(data.pagination?.total_pages || 1);
       setTotalPlayers(data.pagination?.total || 0);
     } catch (err) {
@@ -334,6 +327,10 @@ const Predictions = () => {
         onClear={clearFilters}
       />
 
+      {favoritesStatus === 'error' && (
+        <ModuleNote onRetry={loadFavorites}>Couldn't load your favourites, so saved players aren't marked.</ModuleNote>
+      )}
+
       <div className="sorting-section" ref={resultsRef}>
         <div className="view-mode-toggle">
           <button
@@ -426,7 +423,8 @@ const Predictions = () => {
                   extraLabel="This Season Shooting"
                   isFavorite={favoriteIds.has(player.id)}
                   onToggleFavorite={(event) => handleFavoriteToggle(event, player)}
-                  onOpen={() => handlePlayerClick(player)}
+                  to={playerPath(player)}
+                  linkState={{ player }}
                   ctaLabel="Full projection"
                 >
                   <div className="pc-extra">
@@ -497,8 +495,8 @@ const Predictions = () => {
               You must create an account or log in to save your favorite NBA players and customize your analytics tracking!
             </p>
             <div className="prediction-auth-actions">
-              <Link to="/login" className="empty-cta">Log In</Link>
-              <Link to="/create-account" className="empty-cta prediction-auth-secondary">Create Account</Link>
+              <Link to="/login" state={{ from: '/predictions' }} className="empty-cta">Log In</Link>
+              <Link to="/create-account" state={{ from: '/predictions' }} className="empty-cta prediction-auth-secondary">Create Account</Link>
             </div>
           </div>
         </div>

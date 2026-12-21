@@ -80,6 +80,29 @@ class PlayerFormTests(unittest.TestCase):
         self.assertFalse(form.loc[2, "in_rotation"])
         self.assertFalse(form.loc[3, "in_rotation"])
 
+    def test_preseason_is_left_out_of_form_but_not_rest_or_roster(self):
+        last_season = _history(1, "BOS", [40] * 10, start=date(2026, 3, 1), season=2026, season_type=2)
+        preseason = _history(1, "LAL", [10] * 4, start=date(2026, 10, 5), season_type=1)  # traded over the summer
+        for row in preseason:
+            row["game_id"] = f"pre-{row['game_id']}"
+        regular = _history(1, "LAL", [30] * 2, start=date(2026, 11, 1), season_type=2)
+        form = player_form(last_season + preseason + regular, SLATE, season=2027).set_index("espn_player_id").loc[1]
+
+        self.assertAlmostEqual(form["min_last5"], (30 * 2 + 40 * 3) / 5)       # last season, not preseason
+        self.assertAlmostEqual(form["min_last10"], (30 * 2 + 40 * 8) / 10)
+        self.assertAlmostEqual(form["min_season_avg"], 30)                     # this season, regular only
+        self.assertEqual(form["games_before"], 16)                             # preseason still counts
+        self.assertEqual(form["team"], "LAL")
+        self.assertEqual(form["rest_days"], (SLATE - date(2026, 11, 2)).days)
+
+    def test_only_preseason_this_season_leaves_season_average_missing(self):
+        history = _history(1, "LAL", [20] * 5, start=date(2026, 10, 5), season_type=1)
+        form = player_form(history, SLATE, season=2027).set_index("espn_player_id").loc[1]
+        self.assertTrue(pd.isna(form["min_season_avg"]))
+        self.assertTrue(pd.isna(form["min_last10"]))
+        self.assertEqual(form["games_before"], 5)
+        self.assertEqual(form["last_played"], pd.Timestamp(date(2026, 10, 9)))
+
     def test_team_comes_from_the_latest_league_game(self):
         history = _history(1, "LAL", [30] * 6) + _history(1, "STARS", [12], start=date(2026, 11, 10))
         history[-1]["game_id"] = "allstar"

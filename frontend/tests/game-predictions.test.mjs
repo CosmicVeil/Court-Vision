@@ -86,17 +86,17 @@ test("both modes are routes, with the static /recommendations/games ahead of :st
 });
 
 test("home page has the next-game section", () => {
-  const home = readSource("Home.jsx");
-  assert.match(home, /<NextGamePreview onPlayerClick=\{handlePlayerClick\} onLoaded=\{setNextGameLoaded\} \/>/);
+  assert.match(readSource("Home.jsx"), /<HomeRanked /);
+  assert.match(readSource("HomeRanked.jsx"), /<NextGamePreview onPlayerClick=\{onPlayerClick\} onLoaded=\{onContentChange\} isLoggedIn=\{isLoggedIn\} \/>/);
   assert.match(readSource("NextGamePreview.jsx"), /to="\/recommendations\/games"/);
 });
 
-test("a stale slate is called out on both pages and hidden on the home page", () => {
+test("a stale slate is called out on both pages and named on the home page", () => {
   assert.match(readSource("StaleSlateNotice.jsx"), /if \(!data\?\.stale\) return null;/);
   for (const file of ["GamePredictions.jsx", "GameRecommendations.jsx"]) {
     assert.match(readSource(file), /<StaleSlateNotice data=\{data\} \/>/, file);
   }
-  assert.match(readSource("NextGamePreview.jsx"), /if \(!players\.length \|\| data\.stale\) return actions;/);
+  assert.match(readSource("NextGamePreview.jsx"), /if \(!players\.length \|\| data\.stale\) return <><ModuleNote>Today's projections aren't ready yet\.<\/ModuleNote>\{actions\}<\/>;/);
 });
 
 test("the popup's Game projections tab compares last-10 averages with the prediction", async () => {

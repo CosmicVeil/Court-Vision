@@ -4,7 +4,7 @@ import { readdirSync } from 'node:fs';
 import { readFrontend as read, readSource } from './helpers.mjs';
 import { getUser, isAuthenticated, logout, setAuth } from '../src/utils/auth.js';
 
-const { NAV_LINKS, getInitials } = await import('../src/utils/siteNav.js').catch(() => ({}));
+const { NAV_LINKS, getAuthReturnTo, getInitials } = await import('../src/utils/siteNav.js').catch(() => ({}));
 
 test('every nav link points at a route the app defines', () => {
   assert.ok(Array.isArray(NAV_LINKS) && NAV_LINKS.length > 0);
@@ -26,6 +26,32 @@ test('initials come from the first and last name, upper-cased', () => {
   assert.equal(getInitials({ first_name: 'Varun' }), 'V');
   assert.equal(getInitials({}), '');
   assert.equal(getInitials(null), '');
+});
+
+// Issue #145: signing in from the header returns you to the page you were on.
+test('header auth links return to the current page, keeping the query string', () => {
+  assert.equal(getAuthReturnTo({ pathname: '/players/1627936', search: '?tab=next-game' }), '/players/1627936?tab=next-game');
+  assert.equal(getAuthReturnTo({ pathname: '/stats', search: '' }), '/stats');
+});
+
+test('from an auth page, header auth links keep the original destination instead of looping', () => {
+  assert.equal(getAuthReturnTo({ pathname: '/login', state: { from: '/players/1627936' } }), '/players/1627936');
+  assert.equal(getAuthReturnTo({ pathname: '/create-account', state: null }), '/');
+  assert.equal(getAuthReturnTo(undefined), '/');
+});
+
+test('auth pages are recognised however the router reached them (case, trailing slash)', () => {
+  for (const pathname of ['/login/', '/LOGIN', '/Create-Account//']) {
+    assert.equal(getAuthReturnTo({ pathname, state: { from: '/stats' } }), '/stats', pathname);
+  }
+});
+
+test('every login and create-account link outside Home says where to return', () => {
+  for (const file of ['SiteHeader.jsx', 'Stats.jsx', 'Predictions.jsx', 'Favourites.jsx', 'Profile.jsx']) {
+    const links = [...readSource(file).matchAll(/<Link to="\/(?:login|create-account)"[^>]*>/g)].map(match => match[0]);
+    assert.ok(links.length > 0, `${file} has no auth links`);
+    for (const link of links) assert.match(link, /state=\{\{ from: /, `${file}: ${link}`);
+  }
 });
 
 test('all routes render inside the shared shell (a layout route)', () => {
@@ -123,7 +149,7 @@ for (const failure of ['offline', 'server error']) {
 
 test('logout without a token clears stale user data without contacting the server', async t => {
   const fetchMock = logoutSession(t, () => { throw new Error('unexpected request'); });
-  localStorage.removeItem('authToken');
+  globalThis.localStorage.removeItem('authToken');
   await logout();
   assert.equal(getUser(), null);
   assert.equal(isAuthenticated(), false);
@@ -139,30 +165,32 @@ test('a background logout response cannot clear a newly signed-in session', asyn
   setAuth('new-token', nextUser);
   resolveRequest({ ok: true });
   await pending;
-  assert.equal(localStorage.getItem('authToken'), 'new-token');
+  assert.equal(globalThis.localStorage.getItem('authToken'), 'new-token');
   assert.deepEqual(getUser(), nextUser);
 });
 
-test('header logout closes the menu, clears its avatar and navigates without waiting on the network', () => {
+test('header logout closes the menu, ends the session and navigates without waiting on the network', () => {
   const header = readSource('SiteHeader.jsx');
   const handler = header.match(/const handleLogout = ([\s\S]*?);\n\n/)[1];
   const effects = [];
   // Run the actual handler with a never-settling logout, including when already home.
-  const handleLogout = new Function('setDropdownOpen', 'logout', 'setUser', 'navigate', `return ${handler}`)(
+  const handleLogout = new Function('setDropdownOpen', 'logout', 'navigate', `return ${handler}`)(
     open => effects.push(['dropdown', open]),
     () => { effects.push(['logout']); return new Promise(() => {}); },
-    user => effects.push(['user', user]),
     route => effects.push(['navigate', route]),
   );
   handleLogout();
-  assert.deepEqual(effects, [['dropdown', false], ['logout'], ['user', null], ['navigate', '/']]);
+  assert.deepEqual(effects, [['dropdown', false], ['logout'], ['navigate', '/']]);
+  // The avatar follows the session logout() ends (see session.test.mjs).
+  assert.match(header, /const \{ user \} = useSession\(\);/);
 });
 
 test('profile dropdown remains mounted and inert when closed, preserving content until reopened', () => {
   const header = readSource('SiteHeader.jsx');
   assert.doesNotMatch(header, /dropdownOpen &&\s*\(/);
   assert.match(header, /className={`profile-dropdown \$\{dropdownOpen \? 'open' : ''\}`}\s+inert={!dropdownOpen}/);
-  assert.match(header, /if \(!dropdownOpen\) setDropdownUser\(user\)/);
+  // Live while open, frozen once it starts closing. The behaviour itself is tested in session.test.mjs.
+  assert.match(header, /if \(dropdownOpen && dropdownUser !== user\) setDropdownUser\(user\);/);
   const panel = header.slice(header.indexOf('className={`profile-dropdown'));
   assert.match(panel, /\{dropdownUser \? \(/);
   for (const field of ['first_name', 'last_name', 'email']) {

@@ -1,6 +1,8 @@
-// Favorites utility functions using localStorage
+// Shapes and ids of favourite players, and the list older versions kept in the browser. The account's
+// own list lives in favoritesStore.js.
 
 const FAVORITES_KEY = 'nba_favorites';
+const DECLINED_KEY = 'nba_favorites_declined';
 
 const toFiniteOrNull = (value) => {
   if (value === null || value === undefined || value === '') return null;
@@ -46,67 +48,64 @@ export const normalizeFavoritePlayer = (player = {}) => {
   };
 };
 
-export const getFavorites = () => {
+const idOf = (player) => player.id ?? player.personId ?? player.player_id;
+
+// An NBA.com person id as a number (2544 or "2544"), or null when it isn't one.
+export const toPlayerId = (value) => {
+  const id = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+  return Number.isInteger(id) && id > 0 && id <= 999_999_999 ? id : null;
+};
+
+// One entry per player, the first one saved. Ids compare as text: 7 and "7" are the same player.
+export const uniqueFavorites = (players) => {
+  const seen = new Set();
+  return players.filter(player => {
+    const key = String(idOf(player) ?? player.name);
+    return seen.has(key) ? false : seen.add(key);
+  });
+};
+
+const readBrowserList = () => {
   try {
-    const favorites = JSON.parse(localStorage.getItem(FAVORITES_KEY));
-    return Array.isArray(favorites) ? favorites.filter(player => player && typeof player === 'object') : [];
-  } catch (error) {
-    console.error('Error getting favorites:', error);
+    const saved = JSON.parse(localStorage.getItem(FAVORITES_KEY));
+    return Array.isArray(saved) ? saved.filter(player => player && typeof player === 'object') : [];
+  } catch {
     return [];
   }
 };
 
-export const applyFavoriteTeams = (favorites, teamsByPlayerId) => favorites.map(player => {
-  const team = teamsByPlayerId?.[player.id];
-  return typeof team === 'string' && team && team !== 'UNK' && team !== player.team
-    ? { ...player, team }
-    : player;
-});
+// Players saved in this browser before favourites moved to accounts. Nothing says who saved them, so
+// they are never shown: only counted, then moved or left alone. Entries without a usable id can't move.
+export const getBrowserFavorites = () => uniqueFavorites(readBrowserList()
+  .map(player => ({ ...player, id: toPlayerId(idOf(player)) })).filter(player => player.id !== null));
 
-export const addFavorite = (player) => {
+// Call once the account has the player. The last one out takes the whole key with it.
+export const removeBrowserFavorite = (playerId) => {
   try {
-    const favorites = getFavorites();
-    // Check if player already exists (by player id)
-    if (!favorites.find(fav => fav.id === player.id)) {
-      favorites.push(player);
-      localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.error('Error adding favorite:', error);
-    return false;
+    const left = readBrowserList().filter(player => toPlayerId(idOf(player)) !== playerId);
+    if (left.some(player => toPlayerId(idOf(player)) !== null)) localStorage.setItem(FAVORITES_KEY, JSON.stringify(left));
+    else [FAVORITES_KEY, DECLINED_KEY].forEach(key => localStorage.removeItem(key));
+  } catch {
+    // Still there, so the account is asked again; saving a player twice changes nothing.
   }
 };
 
-export const removeFavorite = (playerId) => {
+const readDeclined = () => {
   try {
-    const favorites = getFavorites();
-    const updated = favorites.filter(fav => (fav.id ?? fav.personId ?? fav.player_id) !== playerId);
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(updated));
-    return true;
-  } catch (error) {
-    console.error('Error removing favorite:', error);
-    return false;
+    const accounts = JSON.parse(localStorage.getItem(DECLINED_KEY));
+    return Array.isArray(accounts) ? accounts : [];
+  } catch {
+    return [];
   }
 };
 
-export const isFavorite = (playerId) => {
-  try {
-    const favorites = getFavorites();
-    return favorites.some(fav => fav.id === playerId);
-  } catch (error) {
-    console.error('Error checking favorite:', error);
-    return false;
-  }
-};
+// Accounts that said the old list isn't theirs. Whoever it does belong to is still asked.
+export const hasDeclinedBrowserFavorites = (account) => readDeclined().includes(account);
 
-export const toggleFavorite = (player) => {
-  if (isFavorite(player.id)) {
-    removeFavorite(player.id);
-    return false;
-  } else {
-    addFavorite(player);
-    return true;
+export const declineBrowserFavorites = (account) => {
+  try {
+    localStorage.setItem(DECLINED_KEY, JSON.stringify([...new Set([...readDeclined(), account])]));
+  } catch {
+    // Not remembered: the question comes back next visit.
   }
 };

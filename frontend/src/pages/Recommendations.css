@@ -101,6 +101,7 @@
   letter-spacing: inherit;
   text-align: inherit;
   text-transform: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -153,6 +154,21 @@
   color: var(--text-primary);
   margin: 0 0 6px;
   text-transform: none;
+}
+
+/* Photo beside the player's name on the spotlight and top-20 cards. The name's margins stay as
+   they were; min-width: 0 lets a long name wrap next to the photo. */
+.rec-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rec-who-text { min-width: 0; }
+.rec-photo { --headshot-size: 52px; }
+
+@media (max-width: 560px) {
+  .rec-photo { --headshot-size: 44px; }
 }
 
 .spotlight-team-badge {

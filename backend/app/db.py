@@ -57,6 +57,8 @@ def init_db(app=None):
         # Added after launch, so existing databases get it too. JSONB: {"preset": "espn"} or
         # {"preset": "custom", "weights": {...}}; NULL means the default (FanDuel).
         conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')
+        # The Home section order the user chose, a JSON list (see app.utils.home_order); NULL means automatic.
+        conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS home_order JSONB')
         from app.services.game_archive import init_archive_tables
         init_archive_tables(conn)
         from app.services.prediction_accuracy import init_tables as init_accuracy_tables
@@ -88,7 +90,7 @@ def get_user_by_id(user_id: int) -> Optional[Dict]:
     try:
         conn = get_db()
         user = conn.execute(
-            'SELECT id, first_name, last_name, email, fantasy_scoring FROM users WHERE id = %s', (user_id,)
+            'SELECT id, first_name, last_name, email, fantasy_scoring, home_order FROM users WHERE id = %s', (user_id,)
         ).fetchone()
         return dict(user) if user else None
     except Exception as e:
@@ -137,6 +139,61 @@ def set_fantasy_scoring(user_id: int, setting: Dict) -> bool:
         return cursor.rowcount == 1  # 0 when the account no longer exists
     except Exception as e:
         print(f"Error in set_fantasy_scoring: {e}")
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+def set_home_order(user_id: int, order: Optional[list]) -> bool:
+    """Store a user's Home section order (see app.utils.home_order), or NULL to go back to automatic."""
+    conn = None
+    try:
+        conn = get_db()
+        value = None if order is None else Jsonb(order)
+        cursor = conn.execute('UPDATE users SET home_order = %s WHERE id = %s', (value, user_id))
+        conn.commit()
+        return cursor.rowcount == 1  # 0 when the account no longer exists
+    except Exception as e:
+        print(f"Error in set_home_order: {e}")
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+def check_password_for_user(user_id: int, password: str) -> bool:
+    """True when `password` matches the stored hash for this account (re-confirming a risky action)."""
+    conn = None
+    try:
+        conn = get_db()
+        row = conn.execute('SELECT password FROM users WHERE id = %s', (user_id,)).fetchone()
+        return bool(row) and isinstance(password, str) and check_password_hash(row['password'], password)
+    except Exception as e:
+        print(f"Error in check_password_for_user: {e}")
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+def delete_user(user_id: int) -> bool:
+    """Permanently delete an account: saved players, sign-in tokens, then the user row (which holds
+    the fantasy scoring setting and Home order). One transaction, so a failure part-way leaves everything in place.
+
+    The foreign keys also cascade, but the explicit deletes keep this correct on a database whose
+    tables predate those constraints (CREATE TABLE IF NOT EXISTS never alters an existing table).
+    """
+    conn = None
+    try:
+        conn = get_db()
+        conn.execute('DELETE FROM saved_players WHERE user_id = %s', (user_id,))
+        conn.execute('DELETE FROM auth_tokens WHERE user_id = %s', (user_id,))
+        cursor = conn.execute('DELETE FROM users WHERE id = %s', (user_id,))
+        if cursor.rowcount != 1:
+            conn.rollback()
+            return False
+        conn.commit()
+        return True
+    except Exception as e:
+        print(f"Error in delete_user: {e}")
         return False
     finally:
         if conn:
@@ -204,7 +261,8 @@ def authenticate_user_from_json() -> Tuple[bool, Optional[Dict], str]:
 
 # ── Saved players ────────────────────────────────────────────────────────────
 
-def get_saved_players(user_id: int) -> list:
+def get_saved_players(user_id: int) -> Optional[list]:
+    """The user's saved players, newest first; None when they couldn't be read (not an empty list)."""
     conn = None
     try:
         conn = get_db()
@@ -214,7 +272,7 @@ def get_saved_players(user_id: int) -> list:
         return [dict(r) for r in rows]
     except Exception as e:
         print(f"Error in get_saved_players: {e}")
-        return []
+        return None
     finally:
         if conn:
             conn.close()

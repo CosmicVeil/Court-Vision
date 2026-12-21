@@ -98,13 +98,14 @@ class ValidateTokenTests(TokenDbTests):
         self.conn.execute.return_value.fetchone.assert_called_once_with()
         self.conn.close.assert_called_once_with()
 
-    def test_returns_none_when_connection_fails(self):
+    def test_raises_when_connection_fails(self):
         self.get_db.side_effect = RuntimeError('db down')
 
-        self.assertIsNone(validate_token('token'))
+        with self.assertRaisesRegex(RuntimeError, 'db down'):
+            validate_token('token')
         self.get_db.assert_called_once_with()
 
-    def test_returns_none_and_closes_when_query_fails(self):
+    def test_raises_and_closes_when_query_fails(self):
         for stage in ('execute', 'fetchone'):
             with self.subTest(stage=stage):
                 conn = MagicMock()
@@ -112,7 +113,8 @@ class ValidateTokenTests(TokenDbTests):
                 target = conn.execute if stage == 'execute' else conn.execute.return_value.fetchone
                 target.side_effect = RuntimeError('db down')
 
-                self.assertIsNone(validate_token('token'))
+                with self.assertRaisesRegex(RuntimeError, 'db down'):
+                    validate_token('token')
                 conn.close.assert_called_once_with()
 
 
@@ -191,13 +193,13 @@ class RequireAuthTests(TokenDbTests):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get_json(), {'user_id': 5})
 
-    def test_db_error_returns_401_not_500(self):
+    def test_db_error_is_503_so_a_valid_session_is_not_ended(self):
         self.conn.execute.side_effect = RuntimeError('db down')
 
         response = self.client.get('/test-auth', headers={'Authorization': 'Bearer token'})
-        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.status_code, 503)
         self.assertEqual(response.get_json(),
-                         {'success': False, 'message': 'Invalid or expired token'})
+                         {'success': False, 'message': 'Accounts are temporarily unavailable'})
         self.conn.close.assert_called_once_with()
 
 
@@ -211,7 +213,7 @@ class InitDbTests(unittest.TestCase):
             init_db()
 
         statements = [' '.join(args.args[0].split()) for args in conn.execute.call_args_list]
-        self.assertEqual(len(statements), 4)
+        self.assertEqual(len(statements), 5)
         self.assertIn('CREATE TABLE IF NOT EXISTS saved_players', statements[1])
         self.assertEqual(statements[2],
                          'CREATE TABLE IF NOT EXISTS auth_tokens ( '
@@ -219,6 +221,7 @@ class InitDbTests(unittest.TestCase):
                          'user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
                          'expires_at TIMESTAMP NOT NULL )')
         self.assertEqual(statements[3], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')
+        self.assertEqual(statements[4], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS home_order JSONB')
         archive.assert_called_once_with(conn)
         accuracy.assert_called_once_with(conn)
         conn.commit.assert_called_once_with()

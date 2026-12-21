@@ -12,9 +12,9 @@ test("AI prediction cards show all current-season shooting percentages", () => {
 test("AI prediction favourites are authenticated, isolated from card clicks, and stateful", () => {
   const source = readComponent("Predictions.jsx");
 
-  assert.match(source, /import \{ getFavorites, toggleFavorite \} from '\.\.\/utils\/favorites'/);
-  assert.match(source, /import \{ authHeaders, clearAuth, isAuthenticated \} from '\.\.\/utils\/auth'/);
-  assert.match(source, /const \[favoriteIds, setFavoriteIds\] = useState\(new Set\(\)\)/);
+  assert.match(source, /import \{ loadFavorites, toggleFavorite \} from '\.\.\/utils\/favoritesStore'/);
+  assert.match(source, /import \{ authHeaders, expireSession, getAuthToken, isAuthenticated \} from '\.\.\/utils\/auth'/);
+  assert.match(source, /const \{ ids: favoriteIds, status: favoritesStatus \} = useFavorites\(\)/);
   assert.match(source, /event\.stopPropagation\(\)/);
   assert.match(source, /if \(!isAuthenticated\(\)\) \{[\s\S]*setShowAuthModal\(true\)/);
   assert.match(source, /toggleFavorite\(toFavoritePlayer\(player\)\)/);

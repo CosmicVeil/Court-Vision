@@ -463,7 +463,7 @@ test('tab labels stay readable (4.5:1) on and off the accent pill in both themes
   const pill = varOf(/\.pp-page \[data-slot="pill-indicator"\] \{[^}]*background: var\((--[\w-]+)\)/);
   const onPill = varOf(/\.pp-tabs\[data-indicator-ready\] \.pp-tab\[data-indicator-target\] \{ color: var\((--[\w-]+)\); \}/);
   const active = varOf(/\.pp-tab\.active \{ color: var\((--[\w-]+)\);/);
-  const idle = varOf(/\.pp-tab \{[^}]*\n  color: var\((--[\w-]+)\);/);
+  const idle = varOf(/\.pp-tab \{[^}]*\n {2}color: var\((--[\w-]+)\);/);
   const track = varOf(/\.pp-tabs \{[^}]*background: var\((--[\w-]+)\)/);
   assert.ok(pill && onPill && active && idle && track, 'tab colours are theme variables');
   for (const [theme, color] of Object.entries(themeColors())) {
@@ -498,12 +498,16 @@ test('Game projections receives the same return path', () => {
 const CALL_SITES = ['Home', 'Stats', 'Predictions', 'Recommendations', 'RecommendationChart', 'Favourites',
   'GameRecommendations', 'GamePredictions', 'Team', 'LiveGameDetail'];
 
+// A page reaches the player page either by navigate() or by a real <Link> (or a PlayerCard given `to`),
+// in both cases handing over the row as router state.
 test('every page that opened the popout now navigates to the player page', () => {
   for (const page of CALL_SITES) {
     const source = readFrontend(`src/pages/${page}.jsx`);
     assert.doesNotMatch(source, /PlayerStatsModal|selectedPlayer|loadingPlayer|playerLoading|closePlayer/, page);
     assert.match(source, /import \{ playerPath \} from (['"])\.\.\/utils\/playerPage\1;/, page);
-    assert.match(source, /navigate\(playerPath\((\w+)\), \{ state: \{ player(?:: \1)? \} \}\)/, page);
+    assert.match(source,
+      /navigate\(playerPath\((\w+)\), \{ state: \{ player(?:: \1)? \} \}\)|to=\{playerPath\(([\w.]+)\)\}\s+(?:state|linkState)=\{\{ player(?:: [\w.]+(?:\([\w., ]+\))?)? \}\}/,
+      page);
   }
   assert.equal(existsSync(new URL('../src/components/PlayerStatsModal.jsx', import.meta.url)), false);
 });
@@ -511,7 +515,8 @@ test('every page that opened the popout now navigates to the player page', () =>
 test('home cards hand their NBA id, never the ESPN id, to the player link', () => {
   const preview = readFrontend('src/components/NextGamePreview.jsx');
   assert.match(preview, /onOpen=\{\(\) => onPlayerClick\(\{ id: player\.id, name: player\.name, team: player\.team, position: player\.position \}\)\}/);
-  const home = readFrontend('src/pages/Home.jsx');
-  assert.match(home, /onPlayerClick\(\{ id: player\.id, name: player\.name, team: player\.team, position: player\.position \}\)/);
+  const games = readFrontend('src/components/HomeGames.jsx');
+  // /api/stats/top-pra calls the NBA id player_id.
+  assert.match(games, /onPlayerClick\(\{ id: player\.player_id, name: player\.name, team: player\.team, position: player\.position \}\)/);
   assert.equal(playerPath({ id: undefined, name: 'Test Player', espn_id: 99 }), '/players/by-name/Test%20Player');
 });

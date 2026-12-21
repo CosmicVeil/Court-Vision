@@ -1,13 +1,17 @@
 import ContentSkeleton from '../components/ContentSkeleton';
 import LockIcon from '../components/LockIcon';
+import PlayerHeadshot from '../components/PlayerHeadshot';
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import TiltCard from '../components/TiltCard';
 import { FPTS_TITLE, getFantasyComparison } from '../utils/fantasy';
 import { playerPath } from '../utils/playerPage';
-import { authHeaders, clearAuth } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken } from '../utils/auth';
 import { enterDelay } from '../utils/scrollReveal';
 import './Recommendations.css';
+
+// Recommendation rows use upper-case keys; the player page reads name, team and position.
+const toPagePlayer = (row) => ({ ...row, name: row.PLAYER_NAME || row.name, team: row.TEAM || row.team, position: row.POSITION || row.position });
 
 const RecommendationChart = () => {
     const { stat } = useParams();
@@ -17,20 +21,13 @@ const RecommendationChart = () => {
     // Set when the endpoint rejects a signed-out / expired request (401).
     const [needsAuth, setNeedsAuth] = useState(false);
 
-    const navigate = useNavigate();
-
-    // Recommendation rows use upper-case keys; the player page reads name, team and position.
-    const handlePlayerClick = (row) => {
-        const player = { ...row, name: row.PLAYER_NAME || row.name, team: row.TEAM || row.team, position: row.POSITION || row.position };
-        navigate(playerPath(player), { state: { player } });
-    };
-
     const API_BASE_URL = '/api';
 
     useEffect(() => {
         // Switching stat (e.g. back/forward) starts a new fetch; ignore any answer for the old stat.
         let cancelled = false;
         const fetchRecommendations = async () => {
+            const token = getAuthToken();
             try {
                 setLoading(true);
                 setNeedsAuth(false);
@@ -42,7 +39,7 @@ const RecommendationChart = () => {
                 if (cancelled) return;
                 if (response.status === 401) {
                     // Signed out or token expired: drop any stale token and prompt to sign in.
-                    clearAuth();
+                    expireSession(token);
                     setNeedsAuth(true);
                     setError(null);
                     return;
@@ -171,6 +168,7 @@ const RecommendationChart = () => {
                             const currentFill = Math.min(Math.max(lastKeyVal / maxScale, 0), 1);
                             const predictedFill = Math.min(Math.max(predictedKeyVal / maxScale, 0), 1);
                             const fantasy = getFantasyComparison(player);
+                            const pagePlayer = toPagePlayer(player);
 
                             return (
                             <TiltCard
@@ -185,11 +183,14 @@ const RecommendationChart = () => {
                                     <span className="category-badge team-code">{player.TEAM}</span>
                                 </div>
                                 <div className="card-body">
-                                    <h3 className="insight-title">
-                                        <button type="button" className="card-open" onClick={() => handlePlayerClick(player)}>
-                                            {player.PLAYER_NAME}
-                                        </button>
-                                    </h3>
+                                    <div className="rec-who">
+                                        <PlayerHeadshot playerId={player.PLAYER_ID} name={player.PLAYER_NAME} className="rec-photo" />
+                                        <h3 className="insight-title">
+                                            <Link to={playerPath(pagePlayer)} state={{ player: pagePlayer }} className="card-open">
+                                                {player.PLAYER_NAME}
+                                            </Link>
+                                        </h3>
+                                    </div>
                                     
                                     <div className="player-meta-badges">
                                         <span className="meta-badge-item age">AGE {player.AGE}</span>

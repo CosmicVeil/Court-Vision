@@ -1,11 +1,12 @@
 import ContentSkeleton from '../components/ContentSkeleton';
 import LockIcon from '../components/LockIcon';
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import PlayerHeadshot from '../components/PlayerHeadshot';
 import PredictionModeToggle from '../components/PredictionModeToggle';
 import TiltCard from '../components/TiltCard';
 import { buildApiUrl } from '../config/api';
-import { clearAuth } from '../utils/auth';
+import { expireSession, getAuthToken } from '../utils/auth';
 import { FPTS_TITLE, getFantasyComparison } from '../utils/fantasy';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
@@ -71,21 +72,16 @@ const Recommendations = () => {
   // Recommendations need a free account; set when the API answers 401 (signed out or expired).
   const [needsAuth, setNeedsAuth] = useState(false);
 
-  const navigate = useNavigate();
-
-  // The spotlight hands over name, team and position only, so the player page is found by name.
-  const handlePlayerClick = (player) => {
-    navigate(playerPath(player), { state: { player } });
-  };
-
   useEffect(() => {
+    const controller = new AbortController();
     const fetchSpotlights = async () => {
+      const token = getAuthToken();
       try {
         setSpotlightLoading(true);
         const stats = ['PPG', 'APG', 'RPG', 'PRA', 'FANTASY'];
         const results = await Promise.all(
           stats.map(async (s) => {
-            const res = await fetch(buildApiUrl(`recommendations/${s}`));
+            const res = await fetch(buildApiUrl(`recommendations/${s}`), { signal: controller.signal });
             if (res.status === 401) {
               return { stat: s, player: null, unauthorized: true };
             }
@@ -98,8 +94,9 @@ const Recommendations = () => {
             return { stat: s, player: null };
           })
         );
+        if (controller.signal.aborted) return;
         if (results.some(r => r.unauthorized)) {
-          clearAuth();
+          expireSession(token);
           setNeedsAuth(true);
           return;
         }
@@ -109,12 +106,13 @@ const Recommendations = () => {
         });
         setTopPerformers(mapping);
       } catch (err) {
-        console.error("Error fetching spotlights", err);
+        if (!controller.signal.aborted) console.error("Error fetching spotlights", err);
       } finally {
-        setSpotlightLoading(false);
+        if (!controller.signal.aborted) setSpotlightLoading(false);
       }
     };
     fetchSpotlights();
+    return () => controller.abort();
   }, []);
 
   const insights = [
@@ -216,23 +214,29 @@ const Recommendations = () => {
                   if (!player) return null;
                   const improvement = player[`${s}_IMPROVEMENT`] || 0;
                   const fantasy = getFantasyComparison(player);
-                  
+                  // The spotlight hands over name, team and position only, so the player page is found by name.
+                  const pagePlayer = { name: player.PLAYER_NAME || player.name, team: player.TEAM || player.team, position: player.POSITION || player.position };
+
                   return (
                     <TiltCard key={s} className="spotlight-card" data-enter style={enterDelay(index + 1)} cta="Full projection">
                       <div className="spotlight-badge-row">
                         <span className="spotlight-stat-tag">{name} Spotlight</span>
                         <span className="spotlight-role-tag">{role}</span>
                       </div>
-                      <h3 className="spotlight-player-name">
-                        <button
-                          type="button"
-                          className="card-open"
-                          onClick={() => handlePlayerClick({ name: player.PLAYER_NAME || player.name, team: player.TEAM || player.team, position: player.POSITION || player.position })}
-                        >
-                          {player.PLAYER_NAME}
-                        </button>
-                      </h3>
-                      <div className="spotlight-team-badge">{player.TEAM} · {player.POSITION}</div>
+                      <div className="rec-who">
+                        {/* The built-in fallback players have no ID, so they get no photo slot. */}
+                        {player.PLAYER_ID !== undefined && (
+                          <PlayerHeadshot playerId={player.PLAYER_ID} name={player.PLAYER_NAME} className="rec-photo" />
+                        )}
+                        <div className="rec-who-text">
+                          <h3 className="spotlight-player-name">
+                            <Link to={playerPath(pagePlayer)} state={{ player: pagePlayer }} className="card-open">
+                              {player.PLAYER_NAME}
+                            </Link>
+                          </h3>
+                          <div className="spotlight-team-badge">{player.TEAM} · {player.POSITION}</div>
+                        </div>
+                      </div>
                       
                       <div className={`spotlight-growth-badge ${improvement >= 0 ? 'positive' : 'negative'}`}>
                         {improvement >= 0 ? '+' : ''}{improvement.toFixed(1)}% {name} Breakout

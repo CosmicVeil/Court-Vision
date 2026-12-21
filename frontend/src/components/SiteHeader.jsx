@@ -1,28 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import './SiteHeader.css';
-import { getUser, isAuthenticated, logout } from '../utils/auth';
-import { NAV_LINKS, getInitials } from '../utils/siteNav';
-
-const readUser = () => (isAuthenticated() ? getUser() : null);
+import useSession from '../hooks/useSession';
+import { logout } from '../utils/auth';
+import { NAV_LINKS, getAuthReturnTo, getInitials } from '../utils/siteNav';
 
 // The one header every page shares. It lives in AppShell, so it stays mounted across routes.
 export default function SiteHeader() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const [user, setUser] = useState(readUser);
+  const location = useLocation();
+  const { pathname } = location;
+  // Signing in from the header returns the user to this page (issue #145).
+  const authReturnTo = getAuthReturnTo(location);
+  const { user } = useSession();
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  // Keep the open panel's content unchanged while it fades closed after logout.
+  // The account the panel shows. It follows the session while open (another tab can switch accounts),
+  // and stays unchanged while it fades closed after logout.
   const [dropdownUser, setDropdownUser] = useState(user);
+  if (dropdownOpen && dropdownUser !== user) setDropdownUser(user);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const headerRef = useRef(null);
   const sentinelRef = useRef(null);
 
-  // Login and logout always change the route, so re-reading auth here keeps the profile current
-  // without a shared auth store. A new page also closes anything left open.
+  // A new page closes anything left open.
   useEffect(() => {
-    setUser(readUser());
     setDropdownOpen(false);
     setMenuOpen(false);
   }, [pathname]);
@@ -55,7 +57,6 @@ export default function SiteHeader() {
   const handleLogout = () => {
     setDropdownOpen(false);
     logout();
-    setUser(null);
     navigate('/');
   };
 
@@ -78,7 +79,6 @@ export default function SiteHeader() {
           <div className="header-profile">
             <button type="button" className="profile-btn" aria-label="Account" aria-expanded={dropdownOpen}
               onClick={() => {
-                if (!dropdownOpen) setDropdownUser(user);
                 setDropdownOpen(open => !open);
                 setMenuOpen(false);
               }}>
@@ -103,8 +103,8 @@ export default function SiteHeader() {
               ) : (
                 <>
                   <Link to="/profile" className="dropdown-item" onClick={closeAll}>User preferences</Link>
-                  <Link to="/login" className="dropdown-item" onClick={closeAll}>Login</Link>
-                  <Link to="/create-account" className="dropdown-item" onClick={closeAll}>Create Account</Link>
+                  <Link to="/login" state={{ from: authReturnTo }} className="dropdown-item" onClick={closeAll}>Login</Link>
+                  <Link to="/create-account" state={{ from: authReturnTo }} className="dropdown-item" onClick={closeAll}>Create Account</Link>
                 </>
               )}
             </div>

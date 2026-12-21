@@ -33,6 +33,8 @@ def create_token(user_id: int) -> str:
 
 
 def validate_token(token: str) -> Optional[int]:
+    """The token's user id, or None when it is unknown or expired. Raises when the database can't
+    say: that is not the same as a bad token, and must not sign anyone out."""
     conn = None
     try:
         conn = get_db()
@@ -41,9 +43,6 @@ def validate_token(token: str) -> Optional[int]:
             (_hash_token(token),)
         ).fetchone()
         return row['user_id'] if row else None
-    except Exception as e:
-        print(f"Error in validate_token: {e}")
-        return None
     finally:
         if conn:
             conn.close()
@@ -70,7 +69,11 @@ def require_auth(f):
             return jsonify({'success': False, 'message': 'No token provided'}), 401
 
         token = auth_header.split(' ')[1]
-        user_id = validate_token(token)
+        try:
+            user_id = validate_token(token)
+        except Exception as e:
+            print(f"Error in validate_token: {e}")
+            return jsonify({'success': False, 'message': 'Accounts are temporarily unavailable'}), 503
 
         if not user_id:
             return jsonify({'success': False, 'message': 'Invalid or expired token'}), 401
@@ -94,7 +97,10 @@ def optional_auth(f):
         auth_header = request.headers.get('Authorization')
         if auth_header and auth_header.startswith('Bearer '):
             token = auth_header.split(' ')[1]
-            request.user_id = validate_token(token)
+            try:
+                request.user_id = validate_token(token)
+            except Exception as e:
+                print(f"Error in validate_token: {e}")
         return f(*args, **kwargs)
 
     return decorated_function

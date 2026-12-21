@@ -2,16 +2,17 @@ import ResultRegion from '../components/ResultRegion';
 import LockIcon from '../components/LockIcon';
 import ContentSkeleton from '../components/ContentSkeleton';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import GameMatchup from '../components/GameMatchup';
 import InjuryBadge from '../components/InjuryBadge';
+import PlayerHeadshot from '../components/PlayerHeadshot';
 import PillNav from '../components/PillNav';
 import PredictionModeToggle from '../components/PredictionModeToggle';
 import StaleSlateNotice from '../components/StaleSlateNotice';
 import TiltCard from '../components/TiltCard';
 import { GAME_PICK_KINDS, GAME_PICK_STATS, gameStat } from '../config/gamePredictionStats';
 import { buildApiUrl } from '../config/api';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import { formatSlateDate, formatTipoff, getDayTabs, getPickLine } from '../utils/gamePredictions';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
@@ -28,15 +29,16 @@ export default function GameRecommendations() {
   const [stat, setStat] = useState('pts');
   // '' = the nearest day, which the API picks; picks compare players within one night.
   const [day, setDay] = useState('');
-  const navigate = useNavigate();
 
   useEffect(() => {
     const controller = new AbortController();
+    const token = getAuthToken();
     const query = day ? `?${new URLSearchParams({ date: day })}` : '';
     fetch(buildApiUrl(`game-recommendations${query}`), { signal: controller.signal, headers: authHeaders() })
       .then(async response => {
+        if (controller.signal.aborted) return;
         if (response.status === 401) {
-          clearAuth();
+          expireSession(token);
           setNeedsAuth(true);
           return;
         }
@@ -53,11 +55,6 @@ export default function GameRecommendations() {
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [day]);
-
-  // playerPath uses the row's NBA id and ignores espn_id.
-  const handlePlayerClick = player => {
-    navigate(playerPath(player), { state: { player } });
-  };
 
   const unit = gameStat(stat).unit;
   const showPicks = !loading && Boolean(data) && !needsAuth && !unavailable;
@@ -134,10 +131,12 @@ export default function GameRecommendations() {
                           return (
                             <li key={`${player.game_id}-${player.espn_id}`} className="gr-row">
                               <span className="gr-rank" data-numeric>{rank + 1}</span>
+                              <PlayerHeadshot playerId={player.id ?? null} name={player.name} className="player-row-photo" />
                               <div className="gr-who">
-                                <button type="button" className="gr-name" onClick={() => handlePlayerClick(player)}>
+                                {/* playerPath uses the row's NBA id and ignores espn_id. */}
+                                <Link to={playerPath(player)} state={{ player }} className="gr-name">
                                   {player.name}
-                                </button>
+                                </Link>
                                 <span className="gr-meta" data-numeric>
                                   <GameMatchup player={player} gameId={player.game_id} /> · {formatTipoff(player.tipoff)}
                                   <InjuryBadge injury={player.injury} />

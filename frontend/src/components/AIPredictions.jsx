@@ -1,4 +1,5 @@
 import ContentSkeleton from "./ContentSkeleton";
+import { ModuleNote } from "./HomeModule";
 import ResultRegion from "./ResultRegion";
 import React, { useEffect, useRef, useState } from "react";
 import { API_ENDPOINTS } from "../config/api";
@@ -17,7 +18,12 @@ const EMPTY_PREDICTIONS = {
   breakout_players: []
 };
 
+// How many of each list's players Home shows; the rest are on the Predictions page.
+const SHOWN = 4;
+
 const toCardPlayer = (player) => ({
+  // NBA.com ID from the API, for the headshot; left undefined (no photo slot) if a row lacks it.
+  id: player.PLAYER_ID,
   name: player.PLAYER_NAME,
   team: player.TEAM,
   position: player.POSITION,
@@ -32,6 +38,7 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
   const [predictions, setPredictions] = useState(EMPTY_PREDICTIONS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState('scorers');
 
   useEffect(() => {
@@ -58,22 +65,20 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
     if (!shouldLoad) return;
 
     let cancelled = false;
+    let controller;
     const fetchPredictions = async () => {
       setLoading(true);
+      setError(null);
       const maxRetries = 3;
       const baseDelay = 5000; // 5 seconds between retries
 
       for (let attempt = 0; attempt < maxRetries; attempt++) {
-        let timeoutId;
+        if (cancelled) return;
+        controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 60000);
         try {
-          const timeoutPromise = new Promise((_, reject) =>
-            { timeoutId = setTimeout(() => reject(new Error('Request timed out')), 60000); }
-          );
-          const response = await Promise.race([
-            fetch(API_ENDPOINTS.aiPredictions),
-            timeoutPromise,
-          ]);
-          
+          const response = await fetch(API_ENDPOINTS.aiPredictions, { signal: controller.signal });
+
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
           }
@@ -84,14 +89,14 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
           }
           return; // Success - exit retry loop
         } catch (err) {
-          console.error(`Attempt ${attempt + 1}/${maxRetries} failed:`, err);
           if (cancelled) return;
-          
+          console.error(`Attempt ${attempt + 1}/${maxRetries} failed:`, err);
+
           if (attempt < maxRetries - 1) {
             // Wait before retrying (server might be waking up from cold start)
             await new Promise(resolve => setTimeout(resolve, baseDelay * (attempt + 1)));
           } else {
-            setError("Failed to connect to AI server. Make sure the backend is running.");
+            setError("Couldn't load the season leaders.");
           }
         } finally {
           clearTimeout(timeoutId);
@@ -107,8 +112,9 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
     });
     return () => {
       cancelled = true;
+      controller?.abort();
     };
-  }, [shouldLoad]);
+  }, [shouldLoad, attempt]);
 
 
   // `lead` is the stat each tab ranks by; its card shows that stat first.
@@ -139,13 +145,13 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
       <ResultRegion changeKey={contentKey} className="predictions-content" id="ai-panel" role="tabpanel"
         aria-labelledby={`ai-tab-${activeTab}`}>
         {waitingToLoad || loading ? (
-          <ContentSkeleton count={10} label="Loading player projections…" />
+          <ContentSkeleton count={SHOWN} label="Loading player projections…" />
         ) : error ? (
-          <div className="error">{error}</div>
+          <ModuleNote onRetry={() => setAttempt(count => count + 1)}>{error}</ModuleNote>
         ) : activeTabData && activeTabData.data && activeTabData.data.length > 0 ? (
           <div className="pc-grid">
-            {activeTabData.data.slice(0, 10).map((player, index) => {
-              const { main, extra } = getLeaderCardStats(player, activeTabData.lead);
+            {activeTabData.data.slice(0, SHOWN).map((player, index) => {
+              const { main } = getLeaderCardStats(player, activeTabData.lead);
               return (
                 <PlayerCard
                   key={player.PLAYER_NAME}
@@ -153,8 +159,6 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
                   player={toCardPlayer(player)}
                   stats={main}
                   statsLabel="Predicted · change vs this season"
-                  extraStats={extra}
-                  extraLabel="This Season Shooting"
                   onOpen={() => onPlayerClick && onPlayerClick(player)}
                   ctaLabel="Full projection"
                 />
@@ -162,7 +166,7 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
             })}
           </div>
         ) : (
-          <div className="no-data">No predictions available for {activeTabData?.label}.</div>
+          <ModuleNote>No projections for {activeTabData?.label} yet.</ModuleNote>
         )}
       </ResultRegion>
     </div>

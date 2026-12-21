@@ -1,7 +1,7 @@
 import ContentSkeleton from '../components/ContentSkeleton';
 import LockIcon from '../components/LockIcon';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import FilterBar from '../components/FilterBar';
 import GameMatchup from '../components/GameMatchup';
 import InjuryBadge from '../components/InjuryBadge';
@@ -17,7 +17,7 @@ import useFlip from '../hooks/useFlip';
 import useListQuery from '../hooks/useListQuery';
 import { GAME_PREDICTION_STATS } from '../config/gamePredictionStats';
 import { buildApiUrl } from '../config/api';
-import { authHeaders, clearAuth, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
 import {
   formatDayLabel, formatLine, formatSlateDate, formatSlateRange, formatTipoff, getDayTabs, getGameCardStats,
   getGamePredictionsHeroStats, groupGamesByDay, sortStatKey, teamsForGames, todayInEastern,
@@ -48,7 +48,6 @@ export default function GamePredictions() {
   const [sessionExpired, setSessionExpired] = useState(false);
   const gridRef = useRef(null);
   const resultsRef = useRef(null);
-  const navigate = useNavigate();
   useFlip(gridRef);
 
   // Each change aborts the previous request, so a slow older response never overwrites a newer one.
@@ -63,6 +62,7 @@ export default function GamePredictions() {
     if (day) params.append('date', day);
 
     setLoading(true);
+    const token = getAuthToken();
     fetch(buildApiUrl(`game-predictions?${params}`), { signal: controller.signal, headers: authHeaders() })
       .then(async response => {
         if (response.status === 503) {
@@ -75,21 +75,13 @@ export default function GamePredictions() {
         setData(body);
         setUnavailable(false);
         setError(null);
-        if (body.preview && isAuthenticated()) {
-          // A stored token the server rejected has expired: drop it and ask to sign in again.
-          clearAuth();
-          setSessionExpired(true);
-        }
+        // A stored token the server rejected has expired: drop it and ask to sign in again.
+        if (body.preview && expireSession(token)) setSessionExpired(true);
       })
       .catch(err => { if (!controller.signal.aborted) setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [page, searchTerm, team, gameId, day, sortBy, sortOrder]);
-
-  // playerPath uses the row's NBA id and ignores espn_id.
-  const handlePlayerClick = player => {
-    navigate(playerPath(player), { state: { player } });
-  };
 
   const predictions = data?.predictions || [];
   const games = data?.games || [];
@@ -236,9 +228,13 @@ export default function GamePredictions() {
                   key={`${player.game_id}-${player.espn_id}`}
                   index={index}
                   player={{ id: player.id ?? player.espn_id, name: player.name, position: player.position }}
+                  // The photo needs the NBA.com ID; an ESPN-only row gets the silhouette, never an ESPN ID.
+                  headshotId={player.id ?? null}
                   stats={main}
                   extraStats={extra}
-                  onOpen={() => handlePlayerClick(player)}
+                  // playerPath uses the row's NBA id and ignores espn_id.
+                  to={playerPath(player)}
+                  linkState={{ player }}
                   ctaLabel="Player stats"
                   headerAside={
                   <p className="pc-matchup" data-numeric>
