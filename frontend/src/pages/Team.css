@@ -277,9 +277,10 @@
 
 .tp-tab:active { scale: 0.96; }
 .tp-tab:focus-visible { outline: 2px solid var(--color-pure-white); outline-offset: 2px; }
-.tp-tab.active,
-.tp-tab[data-indicator-target] { color: var(--color-pure-white); }
-.tp-tab.active { font-weight: 800; }
+.tp-tab.active { color: var(--text-primary); font-weight: 800; }
+/* The label over the accent pill takes the surface colour (4.5:1 on --accent-fill in both themes),
+   matching the player page tabs. */
+.tp-tabs[data-indicator-ready] .tp-tab[data-indicator-target] { color: var(--surface); }
 
 .tp-tab-count {
   padding: 2px 8px;
