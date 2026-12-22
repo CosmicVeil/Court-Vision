@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import PlayerHeadshot from './PlayerHeadshot';
 import TeamLogo from './TeamLogo';
 import { describePlay } from '../utils/broadcast';
+import { playerPath } from '../utils/playerPage';
 
 /**
  * ESPN-style play list, newest first. Each row leads with the team logo, then the
  * event (+2 Points, Rebound, Substitution). Scoring, assist, rebound, steal
- * and block rows also show a face with the stat. A new play fades in at the top
+ * and block rows also show a face with the stat, which opens that player's page. A new play fades in at the top
  * (no bounce); older plays load PAGE at a time.
  */
 const PAGE = 30;
@@ -75,13 +77,13 @@ function PlayRow({ play, fresh }) {
         {chips.length > 0 && (
           <div className="pbp-faces">
             {chips.map(chip => (
-              <span key={chip.label} className="pbp-face">
+              <Link key={chip.label} to={playerPath({ id: chip.playerId, name: chip.name })} className="pbp-face">
                 <PlayerHeadshot playerId={chip.playerId} name={chip.name} />
                 <span>
                   <span className="pbp-face-name">{chip.name}</span>
                   <span className="pbp-face-stat">{chip.label}</span>
                 </span>
-              </span>
+              </Link>
             ))}
           </div>
         )}

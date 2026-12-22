@@ -348,7 +348,7 @@ test('roster keeps headshots and a keyboard-accessible player link', () => {
   assert.match(team, /<PlayerHeadshot playerId=\{player\.id\} name=\{player\.name\}/);
   assert.match(team, /<tr[^>]*onClick=\{\(\) => onSelect\(player\)\}/);
   assert.match(team, /<Link to=\{playerPath\(player\)\}[^>]*className="tp-player-name"\s+onClick=\{event => event\.stopPropagation\(\)\}>\{player\.name\}<\/Link>/);
-  assert.match(team, /player\.age \?\? '—'/);
+  assert.match(team, /player\.age \?\? '–'/);
 });
 
 const rosterPlayer = {
@@ -373,7 +373,7 @@ test('rendered roster distinguishes missing stats from zero, including shooting 
     const player = { ...rosterPlayer, ...Object.fromEntries(fields.map(key => [key, value])) };
     assert.deepEqual(statCells(rosterHtml(player)), value === 0
       ? ['0.0', '0.0', '0.0', '0.0', '0.0', '0.0%', '0.0%', '0.0%', '0.0']
-      : Array(9).fill('—'));
+      : Array(9).fill('–'));
   }
 });
 
@@ -437,7 +437,7 @@ test('each scored game line has only sibling opponent and game links, with no ex
 
 test('a game without a score has no game link, linked marker or arrow', () => {
   assert.match(seasonGames, /data-linked=\{game\.score \? '' : undefined\}/);
-  assert.match(seasonGames, /\{game\.score \? \(\s*<Link to=\{getGameDetailPath\(game\.game_id\)\}[\s\S]*?<\/Link>\s*\) : <span className="tp-result">—<\/span>\}/);
+  assert.match(seasonGames, /\{game\.score \? \(\s*<Link to=\{getGameDetailPath\(game\.game_id\)\}[\s\S]*?<\/Link>\s*\) : <span className="tp-result">–<\/span>\}/);
   assert.match(seasonGames, /className="tp-game-arrow" aria-hidden="true">\{game\.score \? '→' : ''\}/);
 });
 
@@ -532,8 +532,8 @@ test('standings still display when the database is down, without a partial-archi
   assert.match(html, /<dt>Home<\/dt><dd[^>]*>12-3<\/dd>/);
   assert.match(html, /<dt>Away<\/dt><dd[^>]*>8-7<\/dd>/);
   assert.match(html, /class="tp-streak"[^>]*>L4<\/span>/);
-  assert.match(html, /<dt>PPG<\/dt><dd[^>]*>—<\/dd>/);
-  assert.match(html, /<dt>Opp PPG<\/dt><dd[^>]*>—<\/dd>/);
+  assert.match(html, /<dt>PPG<\/dt><dd[^>]*>–<\/dd>/);
+  assert.match(html, /<dt>Opp PPG<\/dt><dd[^>]*>–<\/dd>/);
   assert.doesNotMatch(html, /tp-partial|tp-form/);
 });
 
@@ -544,8 +544,8 @@ test('missing standings splits use archive summaries when available and dashes d
   assert.match(html, /<dt>Away<\/dt><dd[^>]*>0-1<\/dd>/);
   assert.match(html, /class="tp-streak"[^>]*>W1<\/span>/);
   const unavailable = renderComponent(TeamHero, heroProps({ record, games: [], gamesAvailable: false }));
-  assert.match(unavailable, /<dt>Home<\/dt><dd[^>]*>—<\/dd>/);
-  assert.match(unavailable, /<dt>Away<\/dt><dd[^>]*>—<\/dd>/);
+  assert.match(unavailable, /<dt>Home<\/dt><dd[^>]*>–<\/dd>/);
+  assert.match(unavailable, /<dt>Away<\/dt><dd[^>]*>–<\/dd>/);
   assert.doesNotMatch(unavailable, /tp-streak/);
 });
 
@@ -554,7 +554,7 @@ test('archive outage without standings hides the zero record while an empty avai
     const html = renderComponent(TeamHero, heroProps({
       record: { wins: 0, losses: 0, source: 'archive' }, games: [], gamesAvailable,
     }));
-    assert.match(html, new RegExp(`class="tp-record"[^>]*>${gamesAvailable ? '0-0' : '—'}</span>`));
+    assert.match(html, new RegExp(`class="tp-record"[^>]*>${gamesAvailable ? '0-0' : '–'}</span>`));
     assert.doesNotMatch(html, /tp-partial|tp-streak|tp-form/);
   }
 });
@@ -578,8 +578,8 @@ test('listed player renders zero games and nine unavailable stats', () => {
   const player = { id: 900000001, name: 'Inactive Rookie', position: 'F', age: null, games_played: 0,
     ...Object.fromEntries(['ppg', 'rpg', 'apg', 'spg', 'bpg', 'fg_pct', 'fg3_pct', 'ft_pct', 'fpts'].map(key => [key, null])) };
   const html = rosterHtml(player);
-  assert.deepEqual(statCells(html), Array(9).fill('—'));
-  assert.match(html, /<td>F<\/td><td>—<\/td><td>0<\/td>/);
+  assert.deepEqual(statCells(html), Array(9).fill('–'));
+  assert.match(html, /<td>F<\/td><td>–<\/td><td>0<\/td>/);
   assert.match(html, /<a[^>]*>Inactive Rookie<\/a>/);
 });
 

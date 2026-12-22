@@ -44,7 +44,7 @@ test('Predictions hero shows players, how many stats are forecast, sort and page
 
 test('before the first response every value is a placeholder, so nothing claims a number it does not have', () => {
   for (const stats of [getStatsHeroStats({ ready: false }), getPredictionsHeroStats({ ready: false })]) {
-    assert.ok(stats.every(({ value }) => value === '—'), JSON.stringify(stats));
+    assert.ok(stats.every(({ value }) => value === '–'), JSON.stringify(stats));
   }
 });
 

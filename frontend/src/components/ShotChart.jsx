@@ -3,14 +3,15 @@ import CourtSVG from './CourtSVG';
 import ShotFlight from './ShotFlight';
 import { shotKitColor } from '../utils/teamColors';
 import {
-  projectAll, periodsPresent, shootersPresent, applyFilters, summarise,
+  projectAll, periodsPresent, shootersPresent, applyFilters, summariseByTeam,
 } from '../utils/shotFilters';
 
 /**
  * Full-court shot chart with two modes:
- *   - 'live'  : each new shot plays out (ball in the air, then a dot that fades later).
- *               The parent's useLiveShots hook decides which shot is in the air (`flight`)
- *               and which dots are still showing (`liveShots`).
+ *   - 'live'  : the current period's shots, with each new one playing out on top (ball in
+ *               the air, then a highlighted dot that settles into a normal one).
+ *               The parent's useLiveShots hook decides which shot is in the air (`flight`),
+ *               which are still waiting (`pending`) and which are freshly landed (`liveShots`).
  *   - 'all'   : every shot is drawn persistently, subject to filters.
  * Filters (team / period / player) apply in both modes.
  *
@@ -19,14 +20,16 @@ import {
  *
  * Props:
  *   shots        — full shot list from /playbyplay
- *   liveShots    — dots currently showing in live mode: [{ index, _fading }]
+ *   liveShots    — freshly landed dots in live mode: [{ index, _fading }]
+ *   pending      — indices queued or in the air (not drawn as dots yet)
+ *   period       — the period being played, which live mode shows
  *   flight       — the shot in the air now: { index, key, speed } | null
  *   onFlightDone — called when that ball's animation ends
  *   teams        — { home, away } tricodes
  *   mode         — 'live' | 'all'
  */
 export default function ShotChart({
-  shots = [], liveShots = [], flight = null, onFlightDone, teams = {}, mode = 'all',
+  shots = [], liveShots = [], pending = [], period = null, flight = null, onFlightDone, teams = {}, mode = 'all',
 }) {
   const [filters, setFilters] = useState({ team: 'both', period: 'all', player: 'all' });
   const [hovered, setHovered] = useState(null);
@@ -36,18 +39,17 @@ export default function ShotChart({
   const players = useMemo(() => shootersPresent(shots), [shots]);
   const filteredAll = useMemo(() => applyFilters(projected, teams, filters), [projected, teams, filters]);
 
-  // Live mode renders the parent's current dots (still honouring the filters).
+  // Live mode: this period's shots (unless a period is picked), minus the ones still to play out.
+  // A freshly landed shot keeps the same key as a settled one, so it never flickers when its highlight ends.
   const rendered = useMemo(() => {
     if (mode !== 'live') return filteredAll;
-    const byIndex = new Map(projected.map(p => [p.index, p]));
-    return liveShots
-      .map(s => {
-        const p = byIndex.get(s.index);
-        return p ? { ...p, _fading: s._fading } : null;
-      })
-      .filter(Boolean)
-      .filter(s => applyFilters([s], teams, filters).length > 0);
-  }, [mode, filteredAll, liveShots, projected, teams, filters]);
+    const waiting = new Set(pending);
+    const fresh = new Map(liveShots.map(s => [s.index, s]));
+    return filteredAll
+      .filter(s => filters.period !== 'all' || !period || Number(s.period) === Number(period))
+      .filter(s => !waiting.has(s.index))
+      .map(s => ({ ...s, _fresh: fresh.has(s.index) && !fresh.get(s.index)._fading }));
+  }, [mode, filteredAll, liveShots, pending, period, filters.period]);
 
   // The shot in the air. If a filter hides it, there is nothing to draw, but the queue must still move on.
   const flightShot = useMemo(() => {
@@ -60,7 +62,8 @@ export default function ShotChart({
     if (flight && !flightShot) onFlightDone?.();
   }, [flight, flightShot, onFlightDone]);
 
-  const summary = summarise(filteredAll);
+  // Shooting per team, for whatever the filters show.
+  const byTeam = summariseByTeam(filteredAll);
   const update = patch => setFilters(prev => ({ ...prev, ...patch }));
 
   return (
@@ -94,11 +97,17 @@ export default function ShotChart({
           <span className="legend-item"><span className="legend-dot made" /> Made</span>
           <span className="legend-item"><span className="legend-dot missed" /> Missed</span>
         </div>
-        <div className="shotchart-summary" data-numeric>
-          <span className="shotchart-made">{summary.made}/{summary.total}</span>
-          <span className="shotchart-of">FG</span>
-          <span className="shotchart-pct">{summary.pct}%</span>
-        </div>
+        <dl className="shotchart-summary">
+          {['away', 'home'].map(side => (
+            <div key={side} style={{ '--dot': shotKitColor(teams[side], side) }}>
+              <dt>{teams[side] || side}</dt>
+              <dd data-numeric>
+                <span className="shotchart-made">{byTeam[side].made}/{byTeam[side].total}</span>
+                <span className="shotchart-pct">{byTeam[side].pct}% FG</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
 
       <div className="shotchart-court">
@@ -111,8 +120,8 @@ export default function ShotChart({
             const active = hovered?.index === shot.index;
             const style = { '--dot': color };
             return (
-              <g key={shot.index} className={`shot ${mode === 'live' ? 'is-live' : ''} ${shot._fading ? 'is-fading' : ''}`}>
-                {mode === 'live' && shot.made && !shot._fading && (
+              <g key={shot.index} className={`shot ${shot._fresh ? 'is-live' : ''}`}>
+                {shot._fresh && shot.made && (
                   <circle className="shot-ripple" cx={shot.cx} cy={shot.cy} r="1" style={style} />
                 )}
                 {active && <circle className="shot-halo" cx={shot.cx} cy={shot.cy} r="1.9" style={style} />}
@@ -155,7 +164,7 @@ export default function ShotChart({
 
       {rendered.length === 0 && !flightShot && (
         <p className="shotchart-note">
-          {mode === 'live' ? 'Waiting for the next shot…' : 'No shots match these filters.'}
+          {mode === 'live' ? 'No shots yet this period.' : 'No shots match these filters.'}
         </p>
       )}
     </div>

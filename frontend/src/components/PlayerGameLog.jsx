@@ -17,9 +17,9 @@ const SEASON_TYPE_TAGS = {
 };
 
 const formatDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-const pct = value => (value === null || value === undefined ? '—' : `${value}%`);
-const plusMinus = value => (value > 0 ? `+${value}` : `${value ?? '—'}`);
-const fpts = value => (value === null || value === undefined ? '—' : Number(value).toFixed(1));
+const pct = value => (value === null || value === undefined ? '–' : `${value}%`);
+const plusMinus = value => (value > 0 ? `+${value}` : `${value ?? '–'}`);
+const fpts = value => (value === null || value === undefined ? '–' : Number(value).toFixed(1));
 const seasonTag = type => {
   const tag = SEASON_TYPE_TAGS[type];
   return tag && <span className={`game-log-tag game-log-tag--${tag.modifier}`}>{tag.label}</span>;
@@ -141,11 +141,11 @@ export default function PlayerGameLog({ playerId, history }) {
                 {games.map(game => (
                   <tr key={game.game_id} className="game-log-row" onClick={event => openGame(event, game.game_id)}>
                     <td><Link to={getGameDetailPath(game.game_id)} className="game-log-game-link">{formatDate(game.date)}</Link>{seasonTag(game.season_type)}</td>
-                    <td className="game-log-team">{game.team && game.team !== 'UNK' ? game.team : '—'}</td>
+                    <td className="game-log-team">{game.team && game.team !== 'UNK' ? game.team : '–'}</td>
                     <td>{game.is_home ? 'vs' : '@'} {game.opponent}</td>
                     <td><span className={game.result === 'W' ? 'game-log-win' : 'game-log-loss'}>{game.result}</span> {game.score}</td>
                     {game.did_not_play ? (
-                      <td colSpan={12} className="game-log-dnp">DNP{game.dnp_reason ? ` — ${game.dnp_reason.toLowerCase()}` : ''}</td>
+                      <td colSpan={12} className="game-log-dnp">DNP{game.dnp_reason ? `: ${game.dnp_reason.toLowerCase()}` : ''}</td>
                     ) : (
                       <>
                         <td>{game.minutes}</td><td className="game-log-highlight">{game.pts}</td><td>{game.reb}</td><td>{game.ast}</td>

@@ -82,6 +82,14 @@ export function summarise(shots = []) {
   return { made, total, pct };
 }
 
+/** Made / total / FG% for each team separately: { away, home }. */
+export function summariseByTeam(shots = []) {
+  return {
+    away: summarise(shots.filter(shot => shot.side === 'away')),
+    home: summarise(shots.filter(shot => shot.side === 'home')),
+  };
+}
+
 /** Last token of a player name, for compact labels and callouts. */
 export function lastName(player = '') {
   const parts = String(player).trim().split(/\s+/);

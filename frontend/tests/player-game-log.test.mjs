@@ -44,7 +44,7 @@ test("season teams preserve trade order and omit unknown or missing teams", asyn
 
 test("games show the player's team before the opponent with an unknown placeholder", () => {
   assert.match(gameLog, /<th>Team<\/th>\s*<th>Opp<\/th>/);
-  assert.match(gameLog, /<td className="game-log-team">\{game\.team && game\.team !== 'UNK' \? game\.team : '—'\}<\/td>\s*<td>\{game\.is_home/);
+  assert.match(gameLog, /<td className="game-log-team">\{game\.team && game\.team !== 'UNK' \? game\.team : '–'\}<\/td>\s*<td>\{game\.is_home/);
   // The DNP cell spans every stat column: MIN through +/- plus FPTS.
   assert.match(gameLog, /colSpan=\{12\}/);
 });
@@ -112,21 +112,21 @@ test("absence formatter explains injured seasons", async () => {
   assert.equal(typeof formatAbsence, "function", "absence formatter exists");
   const absence = { reason: "Left ACL surgery", reasons: ["Left ACL surgery"], games_missed: 63 };
   assert.equal(formatAbsence(absence, "2019-2020", ["GSW"]),
-    "Did not play in 2019-2020 (GSW) — Left ACL surgery · missed 63 games");
+    "Did not play in 2019-2020 (GSW): Left ACL surgery · missed 63 games");
   assert.equal(formatAbsence({ ...absence, reasons: ["Left ACL surgery", "Right achilles tendon surgery"] }, "2019-2020", ["GSW", "BKN"]),
-    "Did not play in 2019-2020 (GSW → BKN) — Left ACL surgery, Right achilles tendon surgery · missed 63 games");
+    "Did not play in 2019-2020 (GSW → BKN): Left ACL surgery, Right achilles tendon surgery · missed 63 games");
   for (const reasons of [undefined, [], "invalid"]) {
     assert.equal(formatAbsence({ ...absence, reasons }, "2019-2020", ["GSW"]),
-      "Did not play in 2019-2020 (GSW) — Left ACL surgery · missed 63 games");
+      "Did not play in 2019-2020 (GSW): Left ACL surgery · missed 63 games");
   }
   assert.equal(formatAbsence(absence, "2019-2020", []),
-    "Did not play in 2019-2020 — Left ACL surgery · missed 63 games");
+    "Did not play in 2019-2020: Left ACL surgery · missed 63 games");
   assert.equal(formatAbsence({ games_missed: 63 }, "2019-2020", ["GSW"]),
     "Did not play in 2019-2020 (GSW) · missed 63 games");
   assert.equal(formatAbsence({ ...absence, games_missed: 1 }, "2019-2020", ["GSW"]),
-    "Did not play in 2019-2020 (GSW) — Left ACL surgery · missed 1 game");
+    "Did not play in 2019-2020 (GSW): Left ACL surgery · missed 1 game");
   assert.equal(formatAbsence({ reasons: [null, "", 42, "Left ACL surgery"] }, "2019-2020", ["UNK"]),
-    "Did not play in 2019-2020 — Left ACL surgery");
+    "Did not play in 2019-2020: Left ACL surgery");
   for (const games_missed of [undefined, null, 0, -1, "63", NaN]) {
     assert.equal(formatAbsence({ games_missed }, "2019-2020", ["GSW"]), "Did not play in 2019-2020 (GSW)");
   }

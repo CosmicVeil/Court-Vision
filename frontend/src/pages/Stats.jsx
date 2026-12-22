@@ -386,7 +386,7 @@ const Stats = () => {
                       <span className="position-badge-table">{player.position}</span>
                     </td>
                     <td>{player.age}</td>
-                    {selectedStatus === 'former' && <td>{player.last_season ? formatSeason(player.last_season) : '—'}</td>}
+                    {selectedStatus === 'former' && <td>{player.last_season ? formatSeason(player.last_season) : '–'}</td>}
                     <td className="stat-cell">{player.stats?.ppg_last?.toFixed(1) || '0.0'}</td>
                     <td className="stat-cell">{player.stats?.apg_last?.toFixed(1) || '0.0'}</td>
                     <td className="stat-cell">{player.stats?.rpg_last?.toFixed(1) || '0.0'}</td>
@@ -395,7 +395,7 @@ const Stats = () => {
                     <td className="stat-cell">{player.stats?.fg_pct_last?.toFixed(1) || '0.0'}%</td>
                     <td className="stat-cell">{player.stats?.fg3_pct_last?.toFixed(1) || '0.0'}%</td>
                     <td className="stat-cell">{player.stats?.ft_pct_last?.toFixed(1) || '0.0'}%</td>
-                    <td className="stat-cell">{player.stats?.fantasy_last?.toFixed(1) ?? '—'}</td>
+                    <td className="stat-cell">{player.stats?.fantasy_last?.toFixed(1) ?? '–'}</td>
                     <td className="stat-cell">{player.stats?.games_played || 0}</td>
                     <td className="favorite-cell">
                       <button

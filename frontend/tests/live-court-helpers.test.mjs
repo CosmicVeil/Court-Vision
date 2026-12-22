@@ -306,3 +306,49 @@ test('projections are split by team and ordered by projected points', () => {
   assert.deepEqual(split.home.map(row => row.name), ['B']);
   assert.deepEqual(preview.projectionsByTeam(undefined, 'PHI', 'CHA'), { away: [], home: [] });
 });
+
+// ---- second review (PR #170) ----
+
+test('projected leaders take each team\'s highest projection per stat, with minutes underneath', () => {
+  const rows = [
+    { id: 1, name: 'Away Star', team: 'PHX', predicted_pts: 27.4, predicted_reb: 5, predicted_ast: 6.2, predicted_fg3m: 3.1, predicted_minutes: 35.2 },
+    { id: 2, name: 'Away Big', team: 'PHX', predicted_pts: 14, predicted_reb: 11.3, predicted_ast: 1, predicted_fg3m: 0 },
+    { id: 3, name: 'Home Star', team: 'MIN', predicted_pts: 29.9, predicted_reb: 6, predicted_ast: 4, predicted_fg3m: 3.6, predicted_minutes: 36 },
+    { id: 4, name: 'Someone Else', team: 'LAL', predicted_pts: 40 },
+  ];
+  const out = leaders.projectedLeaderRows(rows, 'PHX', 'MIN');
+  assert.deepEqual(out.map(row => row.label), ['Points', 'Rebounds', 'Assists', '3-pointers']);
+  assert.equal(out[0].away.name, 'Away Star');
+  assert.equal(out[0].away.display, '27.4');
+  assert.equal(out[0].away.sub, '35.2 min projected');
+  assert.equal(out[0].home.name, 'Home Star', 'other teams never leak in');
+  assert.equal(out[1].away.name, 'Away Big');
+  assert.equal(out[1].away.sub, '', 'no minutes, no sub line');
+  assert.deepEqual(leaders.projectedLeaderRows([], 'PHX', 'MIN'), []);
+});
+
+test('win-probability points carry the clock and score for the hover readout', () => {
+  const series = clock.winProbabilitySeries([
+    { period: 2, clock: '10:19', homeScore: 37, awayScore: 22 },
+    { period: 2, clock: '10:19', homeScore: 39, awayScore: 22 }, // same moment: the later play wins
+  ]);
+  assert.equal(series.length, 1);
+  const [point] = series;
+  assert.deepEqual([point.period, point.clock, point.awayScore, point.homeScore], [2, '10:19', 22, 39]);
+  near(point.home + point.away, 100, 'both chances are kept and sum to 100');
+});
+
+test('ESPN logo URLs use ESPN\'s codes for the Jazz and Pelicans', async () => {
+  const { espnLogoUrl } = await import('../src/utils/team.js');
+  assert.match(espnLogoUrl('UTA'), /\/utah\.png$/);
+  assert.match(espnLogoUrl('NOP'), /\/no\.png$/);
+  assert.match(espnLogoUrl('phx'), /\/phx\.png$/);
+});
+
+test('the box score sections reveal again and new leader cards are re-scanned', async () => {
+  const { readFileSync } = await import('node:fs');
+  const page = readFileSync(new URL('../src/pages/LiveGameDetail.jsx', import.meta.url), 'utf8');
+  // Without data-reveal the momentum bars wait at scaleY(0) for a reveal that never comes.
+  assert.match(page, /className="detail-section detail-momentum" data-reveal/);
+  assert.match(page, /scanKey=\{`[^`]*leaders\.map\(leader => leader\.key\)/);
+});

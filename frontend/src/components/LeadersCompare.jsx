@@ -3,6 +3,7 @@ import PlayerHeadshot from './PlayerHeadshot';
 import TeamLogo from './TeamLogo';
 import { shortName } from '../utils/leaders';
 import { playerPath } from '../utils/playerPage';
+import { getTeamPath } from '../utils/team';
 
 /**
  * Head-to-head leaders, ESPN style: the away player's face, name and number on the left,
@@ -32,9 +33,9 @@ export default function LeadersCompare({ rows, awayTricode, homeTricode, title, 
     <section className="leaders" aria-label={title}>
       <h3 className="gc-card-title">{title}</h3>
       <div className="leaders-head">
-        <span className="leaders-team"><TeamLogo tricode={awayTricode} />{awayTricode}</span>
+        <Link to={getTeamPath(awayTricode)} className="leaders-team"><TeamLogo tricode={awayTricode} />{awayTricode}</Link>
         <span className="leaders-middle">{middle}</span>
-        <span className="leaders-team">{homeTricode}<TeamLogo tricode={homeTricode} /></span>
+        <Link to={getTeamPath(homeTricode)} className="leaders-team">{homeTricode}<TeamLogo tricode={homeTricode} /></Link>
       </div>
       {rows.map(row => {
         const a = row.away?.value ?? -1;

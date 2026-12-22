@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * a burst. This is a small queue:
  *
  *   new shots arrive (a poll can bring several)  ->  wait in `queue`
- *   one at a time:  queue -> `flight` (the ball is in the air) -> `live` (a dot, for VISIBLE_MS) -> fades -> gone
+ *   one at a time:  queue -> `flight` (the ball is in the air) -> `live` (highlighted, for VISIBLE_MS) -> a normal dot
  *
  * Before this, every new shot popped at the same instant and only the newest one got a ball.
  *
@@ -13,7 +13,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * first time it becomes active, the shots already there are the baseline: history is never replayed.
  *
  * Returns:
- *   live         — [{ index, _fading }] settled dots (index = position in the source shots array)
+ *   live         — [{ index, _fading }] recent dots (index = position in the source shots array);
+ *                  _fading means its highlight is over
+ *   pending      — indices still waiting or in the air: the chart must not draw them as dots yet
  *   flight       — { index, key, speed } for the shot in the air right now, or null
  *   finishFlight — call when the ball animation ends; moves the shot into `live`
  */
@@ -92,5 +94,6 @@ export function useLiveShots(shots = [], active = false) {
 
   useEffect(() => clearTimers, [clearTimers]);
 
-  return { live, flight, finishFlight };
+  const pending = flight ? [...queue, flight.index] : queue;
+  return { live, pending, flight, finishFlight };
 }

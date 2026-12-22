@@ -24,8 +24,8 @@ const toPagePlayer = (selected, tricode) => ({
 });
 
 const formatDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const stat = value => (value === null || value === undefined ? '—' : Number(value).toFixed(1));
-const pct = value => (value === null || value === undefined ? '—' : `${Number(value).toFixed(1)}%`);
+const stat = value => (value === null || value === undefined ? '–' : Number(value).toFixed(1));
+const pct = value => (value === null || value === undefined ? '–' : `${Number(value).toFixed(1)}%`);
 
 // The roster's stat columns, the same fields the Stats page lists for each player.
 const ROSTER_STATS = [
@@ -45,8 +45,8 @@ function TeamHero({ team, record, games, seasonLabel, gamesAvailable, gamesMissi
   const hasRecord = gamesAvailable || record.source === 'standings';
   const streak = record.streak || summary.streak;
   const stats = [
-    ['Home', record.home || (gamesAvailable ? summary.home : '—')],
-    ['Away', record.away || (gamesAvailable ? summary.away : '—')],
+    ['Home', record.home || (gamesAvailable ? summary.home : '–')],
+    ['Away', record.away || (gamesAvailable ? summary.away : '–')],
     ['PPG', stat(averages.ppg)],
     ['Opp PPG', stat(averages.oppPpg)],
   ];
@@ -61,7 +61,7 @@ function TeamHero({ team, record, games, seasonLabel, gamesAvailable, gamesMissi
             <span className="tp-city">{team.city}</span> <span className="tp-name">{team.name}</span>
           </h1>
           <p className="tp-standing">
-            <span className="tp-record" data-numeric>{hasRecord ? `${record.wins}-${record.losses}` : '—'}</span>
+            <span className="tp-record" data-numeric>{hasRecord ? `${record.wins}-${record.losses}` : '–'}</span>
             {streak && <span className="tp-streak" data-result={streak[0]} data-numeric>{streak}</span>}
             {form.length > 0 && (
               <span className="tp-form" role="img" aria-label={`Last ${form.length} games, oldest first: ${form.join(' ')}`}>
@@ -134,7 +134,7 @@ function Roster({ roster, tricode, onSelect }) {
                 </span>
               </td>
               <td>{player.position}</td>
-              <td>{player.age ?? '—'}</td>
+              <td>{player.age ?? '–'}</td>
               <td>{player.games_played}</td>
               {ROSTER_STATS.map(([key]) => (
                 <td key={key} className={key === 'ppg' ? 'tp-strong' : undefined}>
@@ -186,7 +186,7 @@ function SeasonGames({ games, available, missing = 0 }) {
                 <span className="tp-result" data-result={game.result}>{game.result}</span>
                 <span className="tp-score" data-numeric>{formatScore(game)}</span>
               </Link>
-            ) : <span className="tp-result">—</span>}
+            ) : <span className="tp-result">–</span>}
             <span className="tp-game-record" data-numeric>{game.record}</span>
             <span className="tp-game-arrow" aria-hidden="true">{game.score ? '→' : ''}</span>
           </li>

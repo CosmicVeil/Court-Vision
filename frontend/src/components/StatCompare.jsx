@@ -1,7 +1,9 @@
+import { Link } from 'react-router-dom';
 import TeamLogo from './TeamLogo';
 import { matchupColors } from '../utils/teamColors';
 import { teamNickname } from '../utils/broadcast';
 import { statNumber } from '../utils/statCompare';
+import { getTeamPath } from '../utils/team';
 
 /**
  * Two teams, stat by stat: the values on either side of the label, and one split bar per
@@ -18,8 +20,8 @@ export default function StatCompare({ rows, awayTricode, homeTricode, title = 'T
     <section className="statcmp" aria-label={title}>
       <h3 className="gc-card-title">{title}</h3>
       <div className="statcmp-teams">
-        <span><TeamLogo tricode={awayTricode} />{teamNickname(awayTricode)}</span>
-        <span>{teamNickname(homeTricode)}<TeamLogo tricode={homeTricode} /></span>
+        <Link to={getTeamPath(awayTricode)}><TeamLogo tricode={awayTricode} />{teamNickname(awayTricode)}</Link>
+        <Link to={getTeamPath(homeTricode)}>{teamNickname(homeTricode)}<TeamLogo tricode={homeTricode} /></Link>
       </div>
       {shown.map(row => {
         const a = statNumber(row.away);

@@ -39,7 +39,7 @@ export default function GameScoreboard({ game, scoreChanges, back = null }) {
   return (
     <div className="scoreboard" style={{ '--tint-away': tint.away, '--tint-home': tint.home }}>
       <div className="scoreboard-meta">
-        <Link to={back?.to || '/games'} className="back-to-home">← {back ? `BACK TO ${back.label}` : 'ALL GAMES'}</Link>
+        <Link to={back?.to || '/games'} className="back-to-home">← {back ? 'BACK' : 'ALL GAMES'}</Link>
         <span className={`scoreboard-status ${status === STATUS_LIVE ? 'is-live' : ''}`} data-slot="eyebrow">
           {status === STATUS_LIVE && <span className="pulse-dot" />}
           <span data-numeric>{statusLabel(game)}</span>
@@ -69,7 +69,7 @@ export default function GameScoreboard({ game, scoreChanges, back = null }) {
             </span>
           );
         })}
-        <span className="scoreboard-vs" aria-hidden="true" style={{ '--word': 1 }}>{isFuture ? 'VS' : '—'}</span>
+        <span className="scoreboard-vs" aria-hidden="true" style={{ '--word': 1 }}>{isFuture ? 'VS' : '–'}</span>
       </h1>
       <p className="scoreboard-sub" data-slot="lead">
         {[marginLabel(game), game.arena].filter(Boolean).join(' · ')}

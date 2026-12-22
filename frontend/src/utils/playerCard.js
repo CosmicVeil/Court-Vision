@@ -37,7 +37,7 @@ const percent = { suffix: '%' };
 // game archive). A player with no games yet has nothing to compare against.
 const soFarShooting = player => SHOOTING.map(({ key, label }) => {
   const value = toFinite(player?.[`so_far_${key}`]);
-  return { key, label, value: value === null ? '—' : formatStat(value, percent) };
+  return { key, label, value: value === null ? '–' : formatStat(value, percent) };
 });
 
 // Each predicted stat with its change vs this season so far: shared by the cards and the table.

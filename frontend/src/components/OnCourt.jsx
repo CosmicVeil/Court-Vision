@@ -1,13 +1,16 @@
+import { Link } from 'react-router-dom';
 import PlayerHeadshot from './PlayerHeadshot';
 import TeamLogo from './TeamLogo';
 import { shortName } from '../utils/leaders';
 import { kitColor } from '../utils/teamColors';
 import { teamNickname } from '../utils/broadcast';
-import { TEAMS } from '../utils/team';
+import { playerPath } from '../utils/playerPage';
+import { TEAMS, getTeamPath } from '../utils/team';
 
 /**
  * Who is on the floor, ESPN-style: full name, jersey, and the line they're
- * having. Away on the left, home on the right.
+ * having. Away on the left, home on the right. Players open their player page,
+ * the team name its team page.
  *
  * onCourt player: { id, name, playerId, jersey, position, pts, fg, reb, ast, pf }
  */
@@ -42,8 +45,10 @@ function TeamColumn({ side, tricode, players, hasBall }) {
     <div className={`oncourt-team side-${side} ${hasBall ? 'has-ball' : ''}`}
       style={{ '--team': color }}>
       <div className="oncourt-head">
-        <TeamLogo tricode={tricode} className="oncourt-logo" />
-        <span className="oncourt-tri">{full}</span>
+        <Link to={getTeamPath(tricode)} className="oncourt-teamlink">
+          <TeamLogo tricode={tricode} className="oncourt-logo" />
+          <span className="oncourt-tri">{full}</span>
+        </Link>
         {hasBall && <span className="oncourt-ball"><span className="oncourt-ball-dot" />Ball</span>}
       </div>
       {players.length ? (
@@ -62,7 +67,7 @@ function TeamColumn({ side, tricode, players, hasBall }) {
             {players.map(player => (
               <tr key={player.id || player.name}>
                 <td>
-                  <span className="oncourt-player">
+                  <Link to={playerPath({ id: player.playerId, name: player.name })} className="oncourt-player">
                     <PlayerHeadshot playerId={player.playerId} name={player.name} />
                     <span className="oncourt-id">
                       <span className="oncourt-name">
@@ -75,7 +80,7 @@ function TeamColumn({ side, tricode, players, hasBall }) {
                         {player.position || ''}
                       </span>
                     </span>
-                  </span>
+                  </Link>
                 </td>
                 <td data-numeric>{show(player.pts)}</td>
                 <td data-numeric>{show(player.fg)}</td>

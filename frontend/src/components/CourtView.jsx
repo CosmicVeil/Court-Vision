@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
 import ShotChart from './ShotChart';
 import OnCourt from './OnCourt';
@@ -15,6 +16,7 @@ import { kitColor } from '../utils/teamColors';
 import { teamNickname } from '../utils/broadcast';
 import { gameLeaderRows } from '../utils/leaders';
 import { STATUS_FINAL, STATUS_LIVE, STATUS_SCHEDULED, formatPeriod } from '../utils/liveGames';
+import { getTeamPath } from '../utils/team';
 import './LiveCourt.css';
 
 /**
@@ -32,8 +34,8 @@ import './LiveCourt.css';
  *   └────────────────────────────────────────────────┘
  *
  * Two modes for the court:
- *   live  (default while the game is live): shots play out one by one, score cards fire,
- *          on-court five + possession tracked, polls every 10s.
+ *   live  (default while the game is live): the current period's shots, with new ones playing
+ *          out one by one, score cards firing, on-court five + possession tracked; polls every 8s.
  *   all   (default when final): every shot shown, no animation, no polling.
  *
  * Before tip-off this tab shows the game preview instead.
@@ -41,7 +43,7 @@ import './LiveCourt.css';
  * replay (dev only, ?replay=1): plays a finished game back as if live. Each step asks
  * the backend for a few more plays (?upto=N), so the live code path runs unchanged.
  */
-const PBP_POLL_MS = 10000;
+const PBP_POLL_MS = 8000; // the backend keeps a live game's feed for 8s too, so each poll can bring new plays
 const REPLAY_STEP_MS = 3000;
 const REPLAY_STEP_PLAYS = 8;
 const CARD_DELAY_MS = 750; // a scoring card lands about when the ball drops through the net
@@ -123,7 +125,7 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
   const possession = data?.possession || '';
   const latest = plays[plays.length - 1] || {};
 
-  const { live, flight, finishFlight } = useLiveShots(shots, mode === 'live' && !isScheduled && Boolean(data));
+  const { live, pending, flight, finishFlight } = useLiveShots(shots, mode === 'live' && !isScheduled && Boolean(data));
   const callout = useCallout(plays, teams, liveLike && mode === 'live', CARD_DELAY_MS);
 
   if (isScheduled) return <GamePreview game={game} />;
@@ -140,12 +142,12 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
     return <div className="courtview-placeholder"><h3>No court data yet</h3><p>Play-by-play will appear once the game produces data.</p></div>;
   }
 
-  const flow = gameFlow(plays);
   const leaders = gameLeaderRows(game?.players);
   const statRows = TEAM_STAT_ROWS.map(row => ({
     label: row.label, lowerIsBetter: row.lowerIsBetter,
     away: data.teamStats?.away?.[row.key], home: data.teamStats?.home?.[row.key],
   }));
+  const when = [formatPeriod(latest.period), latest.clock].filter(Boolean).join(' · ');
   const awayScore = latest.awayScore ?? 0;
   const homeScore = latest.homeScore ?? 0;
 
@@ -156,13 +158,17 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
         <section className="gc-card gc-court-card" aria-label="Live court">
           <header className="gc-court-head">
             <div className="gc-scoreline">
-              <TeamLogo tricode={teams.away} className="gc-score-logo" />
-              <span className="gc-score-tri">{teams.away}</span>
+              <Link to={getTeamPath(teams.away)} className="gc-score-team">
+                <TeamLogo tricode={teams.away} className="gc-score-logo" />
+                <span className="gc-score-tri">{teams.away}</span>
+              </Link>
               <span key={`a${awayScore}`} className={`gc-score ${awayScore > homeScore ? 'is-ahead' : ''}`} data-numeric>{awayScore}</span>
               <span className="gc-score-sep">–</span>
               <span key={`h${homeScore}`} className={`gc-score ${homeScore > awayScore ? 'is-ahead' : ''}`} data-numeric>{homeScore}</span>
-              <span className="gc-score-tri">{teams.home}</span>
-              <TeamLogo tricode={teams.home} className="gc-score-logo" />
+              <Link to={getTeamPath(teams.home)} className="gc-score-team">
+                <span className="gc-score-tri">{teams.home}</span>
+                <TeamLogo tricode={teams.home} className="gc-score-logo" />
+              </Link>
             </div>
             <div className="gc-court-tools">
               <GameState isLive={isLive} replay={replay} replayDone={replayDone} isFinal={isFinal}
@@ -177,19 +183,22 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
             </div>
           </header>
 
-          {(possession || flow) && (
+          {(possession || latest.text) && (
             <div className="gc-state">
               {possession && (
                 <span className="gc-possession" style={{ '--team': kitColor(possession, possession === teams.home ? 'home' : 'away') }}>
                   <span className="gc-possession-dot" />{teamNickname(possession)} ball
                 </span>
               )}
-              {flow && <span className="gc-flow">{flow}</span>}
+              {latest.text && (
+                <span className="gc-flow"><span className="gc-flow-label">Last play</span> {latest.text}</span>
+              )}
             </div>
           )}
 
           <div className="court-stage">
-            <ShotChart shots={shots} liveShots={live} flight={flight} onFlightDone={finishFlight} teams={teams} mode={mode} />
+            <ShotChart shots={shots} liveShots={live} pending={pending} period={latest.period} flight={flight}
+              onFlightDone={finishFlight} teams={teams} mode={mode} />
             <CourtCallout key={callout?.play?.id} callout={callout} />
           </div>
         </section>
@@ -215,7 +224,7 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
       {leaders.length > 0 && (
         <section className="gc-card gc-wide">
           <LeadersCompare rows={leaders} awayTricode={teams.away} homeTricode={teams.home}
-            title="Game leaders" middle={isFinal ? 'Final' : 'So far'} />
+            title="Game leaders" middle={isFinal ? 'Final' : when || 'In progress'} />
         </section>
       )}
       <section className="gc-card gc-wide">
@@ -246,10 +255,4 @@ function GameState({ isLive, replay, replayDone, isFinal, period, clock, step, t
     );
   }
   return isFinal ? <span className="courtview-livebadge is-final">FINAL</span> : null;
-}
-
-function gameFlow(plays) {
-  const latest = [...plays].reverse().find(play => /timeout|end of the|start of the/i.test(play.text || ''));
-  if (!latest) return '';
-  return latest.text;
 }

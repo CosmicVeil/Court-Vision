@@ -106,6 +106,8 @@ ESPN_TEAM_ID_TO_TRICODE = {
 # ---------------------------------------------------------------------------
 _cache: Dict[str, Dict] = {}
 CACHE_TTL = 30  # seconds
+# The Live Court polls play-by-play every 8s; a 30s cache would leave it up to ~40s behind the game.
+PBP_CACHE_TTL = 8
 LIVE_BOX_TTL = 60
 REQUEST_TIMEOUT = 10
 # Box scores are fetched several at a time, so one slow game must give up early
@@ -125,11 +127,11 @@ LATE_GAMES_UNTIL_HOUR = 6
 _late_game_ids: set = set()
 
 
-def _get(url: str, params: Optional[Dict] = None) -> Optional[Any]:
+def _get(url: str, params: Optional[Dict] = None, ttl: float = CACHE_TTL) -> Optional[Any]:
     """GET with TTL cache. Returns parsed JSON or None on error."""
     cache_key = url + str(sorted((params or {}).items()))
     now = time.time()
-    if cache_key in _cache and now - _cache[cache_key]["ts"] < CACHE_TTL:
+    if cache_key in _cache and now - _cache[cache_key]["ts"] < ttl:
         return _cache[cache_key]["data"]
     try:
         timeout = BOXSCORE_TIMEOUT if url == _SUMMARY else REQUEST_TIMEOUT
@@ -960,7 +962,7 @@ def get_playbyplay(game_id: str, upto: Optional[int] = None) -> Dict:
         "teams":  {"home": tricode, "away": tricode},
       }
     """
-    data = _get(_SUMMARY, params={"event": str(game_id)})
+    data = _get(_SUMMARY, params={"event": str(game_id)}, ttl=PBP_CACHE_TTL)
     empty = {"gameId": str(game_id), "available": False, "plays": [], "shots": [],
              "teams": {"home": "", "away": ""}}
     if not data:

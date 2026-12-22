@@ -17,7 +17,7 @@ import './LiveGames.css';
 function PeriodMomentum({ game }) {
   const rows = getPeriodBreakdown(game.away, game.home);
   return (
-    <section className="detail-section detail-momentum">
+    <section className="detail-section detail-momentum" data-reveal>
       <div className="detail-section-head">
         <h2 className="detail-section-title">Period by period</h2>
         <div className="period-legend" aria-hidden="true">
@@ -196,7 +196,7 @@ export default function LiveGameDetail() {
               {activeTab === 'box' ? (
                 <>
                   {Number(game.status) !== STATUS_SCHEDULED && <PeriodMomentum game={game} />}
-                  <section className="detail-section detail-boxscore">
+                  <section className="detail-section detail-boxscore" data-reveal>
                     <h2 className="detail-section-title">Box score</h2>
                     <BoxScore game={game} onPlayerClick={selectPlayer} />
                   </section>
@@ -211,7 +211,9 @@ export default function LiveGameDetail() {
           </div>
         )}
       </main>
-      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}:${activeTab}`} />
+      {/* The leader cards fade in once scanned. They can appear on a later poll (the first basket, the first
+          assist), so the list of cards is part of the key; otherwise a card added mid-game stays invisible. */}
+      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}:${activeTab}:${leaders.map(leader => leader.key).join(',')}`} />
       {ready && Number(game.status) !== STATUS_FINAL && (
         <SyncDock watchRef={heroRef} label={isLive ? 'LIVE' : 'PRE-GAME'} live={isLive}
           lastUpdated={lastUpdated} intervalMs={LIVE_GAMES_REFRESH_MS} onRefresh={() => requestGame(true)} />

@@ -142,7 +142,7 @@ export function getHomeFavourite(player, today) {
     position: player.position === 'UNK' ? entry?.player.position : player.position,
     statsLabel: hasAverages ? 'Last season' : player.season ? `${formatSeason(player.season)} season` : 'Season averages',
     stats: AVERAGES.map(([key, label]) => ({
-      key, label, value: Number.isFinite(average(key)) ? average(key).toFixed(1) : '—',
+      key, label, value: Number.isFinite(average(key)) ? average(key).toFixed(1) : '–',
     })),
     game: findGame(player, today, entry),
   };

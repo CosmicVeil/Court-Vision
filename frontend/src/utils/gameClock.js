@@ -59,18 +59,23 @@ export function estimateWinProbability({ homeScore = 0, awayScore = 0, period = 
 /**
  * The win-probability curve for a game: one point per play, x = minutes played, y = home win %.
  * Plays that share a minute mark collapse to the last one so the line stays a clean function of time.
+ * Each point also keeps that moment's period, clock and score, for the chart's hover readout.
  */
 export function winProbabilitySeries(plays = []) {
   const points = [];
   for (const play of plays) {
     if (!play || !play.period) continue;
     const x = elapsedMinutes(play.period, play.clock);
-    const { home } = estimateWinProbability({
+    const { home, away } = estimateWinProbability({
       homeScore: play.homeScore, awayScore: play.awayScore, period: play.period, clock: play.clock,
     });
+    const point = {
+      x, home, away, period: play.period, clock: play.clock,
+      homeScore: Number(play.homeScore) || 0, awayScore: Number(play.awayScore) || 0,
+    };
     const last = points[points.length - 1];
-    if (last && Math.abs(last.x - x) < 0.05) last.home = home;
-    else points.push({ x, home });
+    if (last && Math.abs(last.x - x) < 0.05) points[points.length - 1] = point;
+    else points.push(point);
   }
   return points;
 }

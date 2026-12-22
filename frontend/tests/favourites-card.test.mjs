@@ -49,8 +49,8 @@ test('favourite hero stats count players and teams and find the top scorer', () 
   ];
   assert.deepEqual(getFavouritesHeroStats({ ready: true, favorites: players }).map(stat => [stat.key, stat.value]),
     [['saved', '3'], ['teams', '1'], ['ppg', '25.0'], ['top', 'B']]);
-  assert.deepEqual(getFavouritesHeroStats({ ready: true, favorites: [] }).map(stat => stat.value), ['0', '0', '—', '—']);
-  assert.ok(getFavouritesHeroStats({ ready: false, favorites: players }).every(stat => stat.value === '—'));
+  assert.deepEqual(getFavouritesHeroStats({ ready: true, favorites: [] }).map(stat => stat.value), ['0', '0', '–', '–']);
+  assert.ok(getFavouritesHeroStats({ ready: false, favorites: players }).every(stat => stat.value === '–'));
 });
 
 test('favourite card stats leave out values the saved player does not have, but keep zeros', () => {

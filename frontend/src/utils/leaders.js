@@ -1,7 +1,8 @@
 /**
- * Head-to-head leader rows, one shape for two uses:
- *   - during/after a game, from the box score   (gameLeaderRows)
- *   - before tip-off, from season averages      (seasonLeaderRows)
+ * Head-to-head leader rows, one shape for three uses:
+ *   - during/after a game, from the box score         (gameLeaderRows)
+ *   - before tip-off, from season averages            (seasonLeaderRows)
+ *   - before tip-off, from the per-game model         (projectedLeaderRows)
  * Both feed <LeadersCompare>, so the page looks the same before and during the game.
  *
  * Row: { key, label, away: Side | null, home: Side | null }
@@ -68,6 +69,32 @@ export function seasonLeaderRows(awayRoster, homeRoster) {
     };
     const away = side(awayRoster);
     const home = side(homeRoster);
+    return away || home ? [{ key, label, away, home }] : [];
+  });
+}
+
+const PROJECTED_ROWS = [
+  ['predicted_pts', 'Points'],
+  ['predicted_reb', 'Rebounds'],
+  ['predicted_ast', 'Assists'],
+  ['predicted_fg3m', '3-pointers'],
+];
+
+/** Each team's highest projection for this game, per stat, from /api/game-predictions rows. */
+export function projectedLeaderRows(rows, awayTricode, homeTricode) {
+  return PROJECTED_ROWS.flatMap(([key, label]) => {
+    const side = tricode => {
+      const p = best((rows || []).filter(row => row?.team === tricode), key);
+      if (!p) return null;
+      const minutes = Number(p.predicted_minutes);
+      return {
+        name: p.name, jersey: '', playerId: p.id,
+        value: Number(p[key]), display: oneDecimal(p[key]),
+        sub: Number.isFinite(minutes) && minutes > 0 ? `${minutes.toFixed(1)} min projected` : '', out: false,
+      };
+    };
+    const away = side(awayTricode);
+    const home = side(homeTricode);
     return away || home ? [{ key, label, away, home }] : [];
   });
 }

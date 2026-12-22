@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
-import GameProjections from './GameProjections';
+import GameProjections, { ProjectedLeaders } from './GameProjections';
 import LeadersCompare from './LeadersCompare';
+import PillNav from './PillNav';
 import StatCompare from './StatCompare';
 import TeamLogo from './TeamLogo';
+import { useGameProjections } from '../hooks/useGameProjections';
 import { teamNickname } from '../utils/broadcast';
 import { seasonLeaderRows } from '../utils/leaders';
 import { getGameDetailPath, formatGameTime } from '../utils/liveGames';
@@ -13,7 +15,7 @@ import {
   PREVIEW_STAT_ROWS, estimateMatchup, findStanding, formatShortDate, injuryRows, lastGames, leagueAverage,
   predictScore, seasonSeries, standingsWindows, teamAverages, winChanceFromMargin,
 } from '../utils/preview';
-import { buildTeamEndpoint, formatScore, getTeamPath, summarizeGames } from '../utils/team';
+import { TEAMS, buildTeamEndpoint, espnLogoUrl, formatScore, getTeamPath, summarizeGames } from '../utils/team';
 import { matchupColors } from '../utils/teamColors';
 
 /**
@@ -24,8 +26,12 @@ import { matchupColors } from '../utils/teamColors';
  *   /api/teams/<home>
  *   /api/standings      both conferences
  *
+ *   /api/game-predictions?game_id=…   this game's projections (signed in; hooks/useGameProjections)
+ *
  *   -> utils/preview.js and utils/leaders.js (pure maths, unit tested) -> the cards below
  */
+const teamFullName = tricode => TEAMS[String(tricode || '').toUpperCase()]?.name || teamNickname(tricode);
+
 export default function GamePreview({ game }) {
   const awayTri = game?.away?.tricode;
   const homeTri = game?.home?.tricode;
@@ -58,16 +64,29 @@ export default function GamePreview({ game }) {
   return <PreviewBody game={game} away={state.away} home={state.home} standings={state.standings} />;
 }
 
+// The preview is split into sub-tabs, like the box score, so each part is a click away instead of a long scroll.
+// Matchup comes first and leads with this game's projections; season numbers sit one tab over.
+const SECTIONS = [
+  ['matchup', 'Matchup'],
+  ['projections', 'Projections'],
+  ['season', 'Season stats'],
+  ['form', 'Recent form'],
+  ['injuries', 'Injuries'],
+  ['standings', 'Standings'],
+];
+
 function PreviewBody({ game, away, home, standings }) {
   const awayTri = game.away.tricode;
   const homeTri = game.home.tricode;
   const { away: awayColor, home: homeColor } = matchupColors(awayTri, homeTri);
+  const [section, setSection] = useState('matchup');
+  const projections = useGameProjections(game.gameId);
 
+  const awayRow = useMemo(() => findStanding(standings, awayTri), [standings, awayTri]);
+  const homeRow = useMemo(() => findStanding(standings, homeTri), [standings, homeTri]);
   // One model for both numbers: the predicted score, and the win chance from its margin, so they
   // can never disagree. Without scoring in the standings it falls back to the records-only estimate.
-  const score = useMemo(() => predictScore(
-    findStanding(standings, awayTri), findStanding(standings, homeTri), leagueAverage(standings),
-  ), [standings, awayTri, homeTri]);
+  const score = useMemo(() => predictScore(awayRow, homeRow, leagueAverage(standings)), [awayRow, homeRow, standings]);
   const matchup = useMemo(() => (score ? winChanceFromMargin(score.margin) : estimateMatchup(away.record, home.record)),
     [score, away, home]);
   // Games opened from this page carry it as the place their back button returns to.
@@ -85,98 +104,148 @@ function PreviewBody({ game, away, home, standings }) {
   }, [away, home]);
   const series = useMemo(() => seasonSeries(away.games, homeTri), [away, homeTri]);
   const tables = useMemo(() => standingsWindows(standings, [awayTri, homeTri]), [standings, awayTri, homeTri]);
+  const sections = SECTIONS.filter(([id]) => id !== 'standings' || tables.length > 0);
+  const sides = {
+    away: { tricode: awayTri, color: awayColor, pct: matchup.away, points: score?.away, record: away.record, row: awayRow },
+    home: { tricode: homeTri, color: homeColor, pct: matchup.home, points: score?.home, record: home.record, row: homeRow },
+  };
 
   return (
-    <div className="gp">
-      <section className="gc-card">
-        <h3 className="gc-card-title">Matchup predictor</h3>
-        <Predictor matchup={matchup} score={score} awayTri={awayTri} homeTri={homeTri} awayColor={awayColor} homeColor={homeColor} />
-      </section>
+    <div className="gp-shell">
+      <PillNav className="bs-tabs gp-tabs" tabClassName="bs-tab" label="Preview section" idPrefix="gp" panelId="gp-panel"
+        value={section} onChange={setSection}
+        items={sections.map(([id, label]) => ({ id, label }))} />
 
-      <section className="gc-card">
-        <h3 className="gc-card-title">Game information</h3>
-        <GameInfo game={game} away={away} home={home} series={series} backState={backState} />
-      </section>
+      <div className="gp" id="gp-panel" role="tabpanel" aria-labelledby={`gp-tab-${section}`}>
+        {section === 'matchup' && (
+          <>
+            <section className="gc-card">
+              <h3 className="gc-card-title">Matchup predictor</h3>
+              <Predictor sides={sides} score={score} />
+            </section>
+            <section className="gc-card">
+              <h3 className="gc-card-title">Game information</h3>
+              <GameInfo game={game} away={away} home={home} series={series} backState={backState} />
+            </section>
+            <section className="gc-card gp-wide">
+              <ProjectedLeaders state={projections} awayTri={awayTri} homeTri={homeTri} />
+            </section>
+          </>
+        )}
 
-      <section className="gc-card gp-wide">
-        <LeadersCompare rows={leaderRows} awayTricode={awayTri} homeTricode={homeTri}
-          title="Season leaders" middle="Avg. per game" />
-      </section>
+        {section === 'projections' && (
+          <section className="gc-card gp-wide">
+            <GameProjections state={projections} awayTri={awayTri} homeTri={homeTri} />
+          </section>
+        )}
 
-      <section className="gc-card gp-wide">
-        <GameProjections gameId={game.gameId} awayTri={awayTri} homeTri={homeTri} />
-      </section>
+        {section === 'season' && (
+          <>
+            <section className="gc-card gp-wide">
+              <LeadersCompare rows={leaderRows} awayTricode={awayTri} homeTricode={homeTri}
+                title="Season leaders" middle="Avg. per game" />
+            </section>
+            <section className="gc-card gp-wide">
+              <StatCompare rows={statRows} awayTricode={awayTri} homeTricode={homeTri} title="Team stats" />
+              <p className="gp-note">Points come from game scores. Rebounds, assists, steals and blocks are built from player averages, weighted by games played.</p>
+            </section>
+          </>
+        )}
 
-      <section className="gc-card">
-        <StatCompare rows={statRows} awayTricode={awayTri} homeTricode={homeTri} title="Team stats" />
-        <p className="gp-note">Points come from game scores. Rebounds, assists, steals and blocks are built from player averages, weighted by games played.</p>
-      </section>
+        {section === 'form' && (
+          <section className="gc-card gp-wide">
+            <h3 className="gc-card-title">Last five games</h3>
+            <div className="gp-last">
+              <LastFive team={away} tricode={awayTri} backState={backState} />
+              <LastFive team={home} tricode={homeTri} backState={backState} />
+            </div>
+          </section>
+        )}
 
-      <section className="gc-card">
-        <h3 className="gc-card-title">Last five games</h3>
-        <div className="gp-last">
-          <LastFive team={away} tricode={awayTri} backState={backState} />
-          <LastFive team={home} tricode={homeTri} backState={backState} />
-        </div>
-      </section>
+        {section === 'injuries' && (
+          <section className="gc-card gp-wide">
+            <h3 className="gc-card-title">Injury report</h3>
+            <div className="gp-injuries">
+              <Injuries roster={away.roster} tricode={awayTri} />
+              <Injuries roster={home.roster} tricode={homeTri} />
+            </div>
+          </section>
+        )}
 
-      <section className="gc-card gp-wide">
-        <h3 className="gc-card-title">Injury report</h3>
-        <div className="gp-injuries">
-          <Injuries roster={away.roster} tricode={awayTri} />
-          <Injuries roster={home.roster} tricode={homeTri} />
-        </div>
-      </section>
-
-      {tables.length > 0 && (
-        <section className="gc-card gp-wide">
-          <h3 className="gc-card-title">Standings</h3>
-          <div className="gp-standings">
-            {tables.map(table => <StandingsTable key={table.conference} table={table} />)}
-          </div>
-        </section>
-      )}
+        {section === 'standings' && tables.length > 0 && (
+          <section className="gc-card gp-wide">
+            <h3 className="gc-card-title">Standings</h3>
+            <div className="gp-standings">
+              {tables.map(table => <StandingsTable key={table.conference} table={table} />)}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }
 
 // ESPN's donut: each side's share of the ring in its own colour, the two logos in the middle.
-function Predictor({ matchup, score, awayTri, homeTri, awayColor, homeColor }) {
+// Hovering (or focusing) a side lifts its arc and shows that team's numbers behind the estimate.
+function Predictor({ sides, score }) {
+  const [active, setActive] = useState(null);
   const R = 52;
   const C = 2 * Math.PI * R;
-  const awayLead = matchup.away >= matchup.home;
+  const { away, home } = sides;
+  const awayLead = away.pct >= home.pct;
+  const hover = side => ({
+    onMouseEnter: () => setActive(side),
+    onMouseLeave: () => setActive(current => (current === side ? null : current)),
+    onFocus: () => setActive(side),
+    onBlur: () => setActive(current => (current === side ? null : current)),
+  });
+  const shown = active ? sides[active] : null;
   return (
-    <div className="gp-predictor">
-      <div className={`gp-pct ${awayLead ? 'is-lead' : ''}`}>
-        <b data-numeric>{matchup.away}%</b>
-        <span>{awayTri}</span>
+    <div className={`gp-predictor ${active ? `is-${active}-active` : ''}`}>
+      <button type="button" className={`gp-pct ${awayLead ? 'is-lead' : ''}`} {...hover('away')}>
+        <b data-numeric>{away.pct}%</b>
+        <span>{away.tricode}</span>
+      </button>
+      <div className="gp-donut-wrap">
+        <svg className="gp-donut" viewBox="0 0 140 140" role="img"
+          aria-label={`${teamNickname(away.tricode)} ${away.pct} percent, ${teamNickname(home.tricode)} ${home.pct} percent`}>
+          <circle cx="70" cy="70" r={R} fill="none" stroke={home.color} className={`gp-arc ${active === 'home' ? 'is-active' : ''}`}
+            {...hover('home')} />
+          <circle cx="70" cy="70" r={R} fill="none" stroke={away.color} className={`gp-arc ${active === 'away' ? 'is-active' : ''}`}
+            strokeDasharray={`${(C * away.pct) / 100} ${C}`} transform="rotate(-90 70 70)" {...hover('away')} />
+          <image href={espnLogoUrl(away.tricode)} x="32" y="49" width="34" height="34" />
+          <image href={espnLogoUrl(home.tricode)} x="74" y="49" width="34" height="34" />
+        </svg>
+        {shown && (
+          <div className="gp-donut-tip" role="status" style={{ '--team': shown.color }}>
+            <span className="gp-donut-tip-team"><TeamLogo tricode={shown.tricode} />{teamFullName(shown.tricode)}</span>
+            <dl>
+              <div><dt>Win chance</dt><dd data-numeric>{shown.pct}%</dd></div>
+              {Number.isFinite(shown.points) && <div><dt>Predicted points</dt><dd data-numeric>{shown.points}</dd></div>}
+              {shown.record && <div><dt>Record</dt><dd data-numeric>{shown.record.wins}-{shown.record.losses}</dd></div>}
+              {shown.row?.ppg != null && <div><dt>Scores / allows</dt><dd data-numeric>{shown.row.ppg} / {shown.row.opp_ppg ?? '–'}</dd></div>}
+            </dl>
+          </div>
+        )}
       </div>
-      <svg className="gp-donut" viewBox="0 0 140 140" role="img"
-        aria-label={`${teamNickname(awayTri)} ${matchup.away} percent, ${teamNickname(homeTri)} ${matchup.home} percent`}>
-        <circle cx="70" cy="70" r={R} fill="none" stroke={homeColor} strokeWidth="14" />
-        <circle cx="70" cy="70" r={R} fill="none" stroke={awayColor} strokeWidth="14"
-          strokeDasharray={`${(C * matchup.away) / 100} ${C}`} transform="rotate(-90 70 70)" />
-        <image href={`https://a.espncdn.com/i/teamlogos/nba/500/${awayTri.toLowerCase()}.png`} x="32" y="49" width="34" height="34" />
-        <image href={`https://a.espncdn.com/i/teamlogos/nba/500/${homeTri.toLowerCase()}.png`} x="74" y="49" width="34" height="34" />
-      </svg>
-      <div className={`gp-pct ${awayLead ? '' : 'is-lead'}`}>
-        <b data-numeric>{matchup.home}%</b>
-        <span>{homeTri}</span>
-      </div>
+      <button type="button" className={`gp-pct ${awayLead ? '' : 'is-lead'}`} {...hover('home')}>
+        <b data-numeric>{home.pct}%</b>
+        <span>{home.tricode}</span>
+      </button>
       {score && (
-        <div className="gp-predicted" aria-label={`Predicted score: ${awayTri} ${score.away}, ${homeTri} ${score.home}`}>
+        <div className="gp-predicted" aria-label={`Predicted score: ${away.tricode} ${score.away}, ${home.tricode} ${score.home}`}>
           <span className="gp-predicted-label">Predicted score</span>
           <span className="gp-predicted-line" data-numeric>
-            <span className={score.away > score.home ? 'is-lead' : ''}>{awayTri} {score.away}</span>
+            <span className={score.away > score.home ? 'is-lead' : ''}>{away.tricode} {score.away}</span>
             <span className="gp-predicted-dash">–</span>
-            <span className={score.home > score.away ? 'is-lead' : ''}>{score.home} {homeTri}</span>
+            <span className={score.home > score.away ? 'is-lead' : ''}>{score.home} {home.tricode}</span>
           </span>
         </div>
       )}
       <p className="gp-note gp-predictor-note">
         {score
-          ? 'CourtVision estimate from each team’s points scored and allowed per game, plus home court. Not ESPN’s model.'
-          : 'CourtVision estimate from season records and home court. Not ESPN’s model.'}
+          ? 'CourtVision estimate from each team’s points scored and allowed per game, plus home court. Hover a team for its numbers.'
+          : 'CourtVision estimate from season records and home court. Hover a team for its numbers.'}
       </p>
     </div>
   );

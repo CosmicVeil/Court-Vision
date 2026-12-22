@@ -49,7 +49,7 @@ test('prediction cards lead with predicted PPG/APG/RPG/FPTS and their change vs 
   assert.deepEqual(extra, [
     { key: 'fg_pct', label: 'FG%', value: '48.1%' },
     { key: 'fg3_pct', label: '3P%', value: '36.6%' },
-    { key: 'ft_pct', label: 'FT%', value: '—' },
+    { key: 'ft_pct', label: 'FT%', value: '–' },
   ]);
 });
 
@@ -57,7 +57,7 @@ test('prediction cards for a player with no games this season show no change and
   const { main, extra } = getPredictionCardStats({ predicted_ppg: 24.1, ppg_last: 22.3, fg_pct_last: 48 });
   assert.equal(main[0].value, '24.1');
   assert.ok(main.every(stat => stat.delta === null), 'last season is not a baseline');
-  assert.deepEqual(extra.map(stat => stat.value), ['—', '—', '—']);
+  assert.deepEqual(extra.map(stat => stat.value), ['–', '–', '–']);
 });
 
 test('the predictions table has one sortable column per predicted per-game stat plus fantasy points', () => {
@@ -128,7 +128,7 @@ test('home leader cards lead with the tab\'s stat, map the raw model fields, and
     { key: 'ppg', label: 'PPG', value: '29.8', delta: { text: '−3.7', direction: 'down' } },
     { key: 'apg', label: 'APG', value: '8.0', delta: { text: '−0.4', direction: 'down' } },
   ]);
-  assert.deepEqual(extra.map(stat => stat.value), ['47.6%', '36.6%', '—']);
+  assert.deepEqual(extra.map(stat => stat.value), ['47.6%', '36.6%', '–']);
   assert.deepEqual(getLeaderCardStats(row).main.map(stat => stat.key), ['ppg', 'apg', 'rpg'], 'defaults to PPG first');
   assert.deepEqual(getLeaderCardStats(row, 'rpg').main.map(stat => stat.key), ['rpg', 'ppg', 'apg']);
 });
