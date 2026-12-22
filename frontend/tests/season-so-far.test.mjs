@@ -27,8 +27,8 @@ test('missing so-far fields display dashes, while zero remains a number', async 
   const { getSoFarStats } = await helpers();
   for (const missing of [{}, { so_far_ppg: null, so_far_rpg: null, so_far_apg: null, so_far_gp: null }]) {
     const result = getSoFarStats(missing);
-    assert.equal(result.label, '2026-27 so far · — GP');
-    assert.deepEqual(result.stats.map(stat => stat.value), ['—', '—', '—']);
+    assert.equal(result.label, '2026-27 so far · – GP');
+    assert.deepEqual(result.stats.map(stat => stat.value), ['–', '–', '–']);
   }
   const result = getSoFarStats({ so_far_ppg: 0, so_far_rpg: 0, so_far_apg: 0, so_far_gp: 0 });
   assert.equal(result.label, '2026-27 so far · 0 GP');
@@ -49,9 +49,9 @@ test('spotlight so-far line adds fantasy points before GP when the API sends the
 
 test('spotlight handles null and absent fallback data', async () => {
   const { formatSoFarLine } = await helpers();
-  assert.equal(formatSoFarLine({}), '—');
-  assert.equal(formatSoFarLine({ so_far_ppg: null, so_far_rpg: null, so_far_apg: null, so_far_gp: null }), '—');
-  assert.equal(formatSoFarLine({ ...player, so_far_apg: null }), '24.1 PPG · 7.2 RPG · — APG · 4 GP');
+  assert.equal(formatSoFarLine({}), '–');
+  assert.equal(formatSoFarLine({ so_far_ppg: null, so_far_rpg: null, so_far_apg: null, so_far_gp: null }), '–');
+  assert.equal(formatSoFarLine({ ...player, so_far_apg: null }), '24.1 PPG · 7.2 RPG · – APG · 4 GP');
 });
 
 test('Stats accepts 2027 in the URL and lists its season first', () => {
@@ -84,6 +84,6 @@ test('Recommendations adds the so-far row and preserves improvement calculations
 });
 
 test('missing age shows a dash on the player page and is hidden in search results', () => {
-  assert.match(readSource('PlayerProfile.jsx'), /<strong>Age:<\/strong> \{player\.age \?\? '—'\}/);
+  assert.match(readSource('PlayerProfile.jsx'), /<strong>Age:<\/strong> \{player\.age \?\? '–'\}/);
   assert.match(readSource('PlayerSearch.jsx'), /\{player\.age != null && ` · Age \$\{player\.age\}`\}/);
 });

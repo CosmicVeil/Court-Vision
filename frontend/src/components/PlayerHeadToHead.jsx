@@ -10,8 +10,8 @@ import './PlayerGameLog.css';
 export const HEAD_TO_HEAD_LIMIT = 5;
 
 const formatDate = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-const pct = value => (value === null || value === undefined ? '—' : `${value}%`);
-const fpts = value => (value === null || value === undefined ? '—' : Number(value).toFixed(1));
+const pct = value => (value === null || value === undefined ? '–' : `${value}%`);
+const fpts = value => (value === null || value === undefined ? '–' : Number(value).toFixed(1));
 
 // The table, given the API's response. Split out so tests can render it without a fetch.
 export function HeadToHeadTable({ data, opponent }) {
@@ -26,7 +26,7 @@ export function HeadToHeadTable({ data, opponent }) {
         <tbody>
           {avg && (
             <tr className="h2h-average">
-              <td><strong>Avg ({avg.games} GP)</strong></td><td>—</td><td>{avg.minutes}</td>
+              <td><strong>Avg ({avg.games} GP)</strong></td><td>–</td><td>{avg.minutes}</td>
               <td className="game-log-highlight">{avg.pts}</td><td>{avg.reb}</td><td>{avg.ast}</td>
               <td>{avg.stl}</td><td>{avg.blk}</td><td>{pct(avg.fg_pct)}</td><td>{pct(avg.fg3_pct)}</td><td>{fpts(avg.fpts)}</td>
             </tr>

@@ -18,6 +18,18 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "cd frontend && npm run build && npx vite preview --port 4173 --strictPort"],
       "port": 4173
+    },
+    {
+      "name": "backend-win",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": ["/c", "cd backend && set LOW_MEMORY=true&& .venv\\Scripts\\python.exe main.py"],
+      "port": 5001
+    },
+    {
+      "name": "frontend-win",
+      "runtimeExecutable": "cmd.exe",
+      "runtimeArgs": ["/c", "cd frontend && npm run dev"],
+      "port": 5173
     }
   ]
 }

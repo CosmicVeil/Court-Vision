@@ -6,7 +6,7 @@ from app import db, state
 from app.api.helpers import request_weights, season_fantasy
 from app.services import game_archive
 from app.services.game_archive import archive_finished_games
-from app.services.live_games import attach_rosters, get_todays_games, get_upcoming_games
+from app.services.live_games import attach_rosters, get_playbyplay, get_todays_games, get_upcoming_games
 from app.utils.fantasy import fantasy_points, is_default
 from app.utils.player_names import normalize_player_name
 
@@ -108,6 +108,18 @@ def get_past():
     finally:
         if conn:
             conn.close()
+
+
+@bp.route('/<string:game_id>/playbyplay', methods=['GET'])
+def get_game_playbyplay(game_id):
+    try:
+        # ?upto=N is for the dev replay mode (CourtView ?replay=1); normal callers omit it.
+        data = get_playbyplay(game_id, upto=request.args.get('upto', type=int))
+        return jsonify(data), 200
+    except Exception as e:
+        print(f"Error fetching play-by-play for {game_id}: {e}")
+        return jsonify({'error': 'Failed to fetch play-by-play', 'available': False,
+                        'plays': [], 'shots': []}), 500
 
 
 @bp.route('/<string:game_id>', methods=['GET'])

@@ -27,7 +27,7 @@ test('the table shows the average first, then each meeting linking to its game p
   const rows = [...html.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(match => match[1]).slice(1);
   assert.equal(rows.length, 3);
   assert.match(rows[0], /Avg \(2 GP\)/);
-  assert.match(rows[0], /<td>54%<\/td><td>—<\/td>/);  // a missing 3P% shows a dash
+  assert.match(rows[0], /<td>54%<\/td><td>–<\/td>/);  // a missing 3P% shows a dash
   assert.match(rows[1], /href="\/games\/402"/);
   assert.match(rows[1], /Jan 9, 2026/);
   assert.match(rows[1], /game-log-win[^>]*>W<\/span> 120-100/);

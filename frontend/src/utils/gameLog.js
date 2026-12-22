@@ -10,7 +10,7 @@ export function formatAbsence(absence, season, teams) {
   if (seasonTeams) message += ` (${seasonTeams})`;
   const reasons = (Array.isArray(absence.reasons) && absence.reasons.length ? absence.reasons : [absence.reason])
     .filter(reason => typeof reason === 'string' && reason);
-  if (reasons.length) message += ` — ${reasons.join(', ')}`;
+  if (reasons.length) message += `: ${reasons.join(', ')}`;
   const missed = absence.games_missed;
   if (typeof missed === 'number' && missed > 0) message += ` · missed ${missed} ${missed === 1 ? 'game' : 'games'}`;
   return message;

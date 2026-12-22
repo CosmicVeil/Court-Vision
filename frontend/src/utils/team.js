@@ -60,6 +60,13 @@ export const TEAMS = {
 };
 const DEFAULT_TEAM_COLOR = '#ff6436';
 
+// ESPN's logo files are named by ESPN's own codes, which match NBA tricodes except these two.
+const ESPN_LOGO_CODES = { UTA: 'utah', NOP: 'no' };
+export const espnLogoUrl = tricode => {
+  const code = String(tricode || '').toUpperCase();
+  return `https://a.espncdn.com/i/teamlogos/nba/500/${ESPN_LOGO_CODES[code] || code.toLowerCase()}.png`;
+};
+
 export const getTeamColor = tricode => (Object.hasOwn(TEAMS, cleanTricode(tricode))
   ? TEAMS[cleanTricode(tricode)].color : DEFAULT_TEAM_COLOR);
 

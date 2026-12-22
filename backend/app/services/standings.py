@@ -40,6 +40,8 @@ Each TeamStanding is:
       "away": str,            # e.g. "8-6"
       "streak": str,          # e.g. "W3" / "L2"
       "l10": str,             # e.g. "7-3"
+      "ppg": float | None,    # points scored per game (the game preview's score prediction uses both)
+      "opp_ppg": float | None,  # points allowed per game
     }
 """
 
@@ -95,6 +97,14 @@ def _resolve_season(season: Optional[object]) -> int:
     except (TypeError, ValueError):
         return newest
     return max(oldest, min(newest, year))
+
+
+def _per_game(value) -> Optional[float]:
+    """A points-per-game figure rounded to one decimal, or None when the source has none."""
+    try:
+        return round(float(value), 1)
+    except (TypeError, ValueError):
+        return None
 
 
 def _pct(wins: int, losses: int) -> float:
@@ -168,6 +178,8 @@ def _fetch_from_nba_api(season_lbl: str) -> Optional[Dict[str, List[Dict]]]:
                 "away": str(row.get("ROAD", "") or ""),
                 "streak": str(row.get("strCurrentStreak", "") or "").replace(" ", ""),
                 "l10": str(row.get("L10", "") or ""),
+                "ppg": _per_game(row.get("PointsPG")),
+                "opp_ppg": _per_game(row.get("OppPointsPG")),
             }
             conference = (row.get("Conference") or "").lower()
             (east if conference.startswith("east") else west).append(team)
@@ -254,6 +266,8 @@ def _fetch_from_espn(season_year: int) -> Optional[Dict[str, List[Dict]]]:
                     "streak": _espn_stat(entry, "streak", ""),
                     "l10": _espn_stat(entry, "Last Ten Games", "")
                             or _espn_stat(entry, "lasttengames", ""),
+                    "ppg": _per_game(_espn_stat_value(entry, "avgPointsFor", None)),
+                    "opp_ppg": _per_game(_espn_stat_value(entry, "avgPointsAgainst", None)),
                 })
             except Exception as exc:
                 print(f"[standings] skipping ESPN entry: {exc}")

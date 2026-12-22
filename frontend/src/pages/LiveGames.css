@@ -1,5 +1,5 @@
 /* ============================================================
-   COURT VISION — NBA LIVE SLATE
+   COURT VISION Ã¢â‚¬â€ NBA LIVE SLATE
    Obsidian Glass Arena Theme + Ember Orange Design Tokens
    ============================================================ */
 
@@ -1513,3 +1513,4 @@ html[data-motion] .detail-momentum:not([data-revealed]) .period-bar { transform:
   .bar-value { transition-property: opacity; translate: -50% 0; }
   .leader-card { transition-property: border-color; }
 }
+

@@ -2,7 +2,7 @@ import { GAME_PREDICTION_STATS, gameStat } from '../config/gamePredictionStats.j
 import { formatStat, getStatDelta } from './playerCard.js';
 
 const ET = 'America/New_York';
-const PLACEHOLDER = '—';
+const PLACEHOLDER = '–';
 
 const finite = value => (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
   ? null : Number(value));

@@ -51,7 +51,7 @@ const formatPct = (pct) => {
   return value.toFixed(3).replace(/^0/, '');
 };
 
-const formatGb = (gb) => (!gb || Number(gb) === 0 ? '—' : Number(gb).toFixed(1));
+const formatGb = (gb) => (!gb || Number(gb) === 0 ? '–' : Number(gb).toFixed(1));
 
 // ESPN end year (2026) -> "2025-26" for display.
 const seasonLabel = (year) => `${year - 1}-${String(year).slice(-2)}`;
@@ -125,12 +125,12 @@ function ConferenceTable({ title, teams, sort, onSort }) {
                   <td className="align-center">{team.losses}</td>
                   <td className="align-center">{formatPct(team.pct)}</td>
                   <td className="align-center">{formatGb(team.gb)}</td>
-                  <td className="align-center">{team.home || '—'}</td>
-                  <td className="align-center">{team.away || '—'}</td>
+                  <td className="align-center">{team.home || '–'}</td>
+                  <td className="align-center">{team.away || '–'}</td>
                   <td className={`align-center streak-cell ${streakValue(team.streak) > 0 ? 'positive' : streakValue(team.streak) < 0 ? 'negative' : ''}`}>
-                    {team.streak || '—'}
+                    {team.streak || '–'}
                   </td>
-                  <td className="align-center">{team.l10 || '—'}</td>
+                  <td className="align-center">{team.l10 || '–'}</td>
                 </tr>
               );
             })}
@@ -200,10 +200,10 @@ const Standings = () => {
       accent="Standings"
       lead="All 30 teams ranked by conference, with playoff and play-in seeding"
       stats={[
-        { key: 'teams', label: 'Teams', value: data ? '30' : '—' },
-        { key: 'season', label: 'Season', value: data?.season_label || (activeSeason ? seasonLabel(activeSeason) : '—') },
-        { key: 'east', label: 'East', value: data ? String(data.east?.length || 0) : '—' },
-        { key: 'west', label: 'West', value: data ? String(data.west?.length || 0) : '—' },
+        { key: 'teams', label: 'Teams', value: data ? '30' : '–' },
+        { key: 'season', label: 'Season', value: data?.season_label || (activeSeason ? seasonLabel(activeSeason) : '–') },
+        { key: 'east', label: 'East', value: data ? String(data.east?.length || 0) : '–' },
+        { key: 'west', label: 'West', value: data ? String(data.west?.length || 0) : '–' },
       ]}
     />
   );

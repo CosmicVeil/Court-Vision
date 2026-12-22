@@ -29,7 +29,7 @@ const PlayerPredictionGrid = ({ currentStats = {}, predictionStats = {}, groups 
 
                 <div className="player-pred-comparison">
                   <div className="player-pred-val-box past">
-                    <span className="player-pred-val">{hasCurrent ? formatValue(currentStats[stat.key]) : '—'}</span>
+                    <span className="player-pred-val">{hasCurrent ? formatValue(currentStats[stat.key]) : '–'}</span>
                     <span className="player-pred-unit">{stat.unit}</span>
                   </div>
 

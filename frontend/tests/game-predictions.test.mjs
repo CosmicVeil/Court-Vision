@@ -23,7 +23,7 @@ test("tip-off is shown in Eastern time; bad input is TBD", () => {
 
 test("slate date keeps its calendar day in any timezone", () => {
   assert.equal(formatSlateDate("2026-11-14"), "Sat, Nov 14");
-  assert.equal(formatSlateDate(null), "—");
+  assert.equal(formatSlateDate(null), "–");
 });
 
 test("betting line names the favourite from the home spread", () => {
@@ -56,7 +56,7 @@ test("sort params map back to their stat", () => {
 
 test("pick line shows projection, average and a signed difference", () => {
   assert.deepEqual(getPickLine(player, "ast"), { predicted: "7.1", average: "6.0", diff: { text: "+1.1", up: true } });
-  assert.deepEqual(getPickLine({ predicted_ast: 3 }, "ast"), { predicted: "3.0", average: "—", diff: null });
+  assert.deepEqual(getPickLine({ predicted_ast: 3 }, "ast"), { predicted: "3.0", average: "–", diff: null });
 });
 
 test("model edge comes from the cache's held-out accuracy, or null without it", () => {
@@ -68,7 +68,7 @@ test("model edge comes from the cache's held-out accuracy, or null without it", 
 });
 
 test("hero strip shows placeholders until the first response", () => {
-  assert.ok(getGamePredictionsHeroStats({ ready: false }).every(stat => stat.value === "—"));
+  assert.ok(getGamePredictionsHeroStats({ ready: false }).every(stat => stat.value === "–"));
   const stats = getGamePredictionsHeroStats({ ready: true, slateDate: "2026-11-14", games: 5, total: 152, sort: "diff_pts", order: "desc" });
   assert.deepEqual(stats.map(stat => stat.value), ["Sat, Nov 14", "5", "152", "Δ PTS ↓"]);
 });
@@ -157,7 +157,7 @@ test("slate days are named relative to today in US Eastern time", () => {
   assert.equal(formatDayLabel("2026-11-16", "2026-11-15"), "Tomorrow");
   assert.equal(formatDayLabel("2026-12-01", "2026-11-30"), "Tomorrow");       // across a month end
   assert.equal(formatDayLabel("2026-11-18", "2026-11-15"), "Wed, Nov 18");
-  assert.equal(formatDayLabel(null, "2026-11-15"), "—");
+  assert.equal(formatDayLabel(null, "2026-11-15"), "–");
   // 03:30 UTC on the 16th is still the evening of the 15th in New York.
   assert.equal(todayInEastern(new Date("2026-11-16T03:30:00Z")), "2026-11-15");
 });
@@ -178,7 +178,7 @@ test("multi-day slates get a range, day tabs and games grouped nearest day first
 test("a later game is one compact line: day and PTS / REB / AST", () => {
   const line = getLaterGameLine({ game_date: "2026-11-17", predicted_pts: 21.04, predicted_reb: 7, predicted_ast: null }, "2026-11-16");
   assert.equal(line.day, "Tomorrow");
-  assert.deepEqual(line.stats.map(stat => [stat.label, stat.value]), [["PTS", "21.0"], ["REB", "7.0"], ["AST", "—"]]);
+  assert.deepEqual(line.stats.map(stat => [stat.label, stat.value]), [["PTS", "21.0"], ["REB", "7.0"], ["AST", "–"]]);
 });
 
 test("hero strip shows the whole range, or the picked day", () => {

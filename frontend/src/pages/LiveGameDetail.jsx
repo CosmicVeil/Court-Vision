@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { buildApiUrl } from '../config/api';
 import { BoxScore, QuarterTable } from '../components/GameBoxScore';
+import CourtView from '../components/CourtView';
 import GameScoreboard from '../components/GameScoreboard';
+import PillNav from '../components/PillNav';
 import ScrollReveal from '../components/ScrollReveal';
 import SyncDock from '../components/SyncDock';
 import { getGameLeaders, getPeriodBreakdown } from '../utils/gameDetail';
@@ -53,7 +55,18 @@ export default function LiveGameDetail() {
   const [notFound, setNotFound] = useState(false);
   const [scoreChanges, setScoreChanges] = useState({});
   const [lastUpdated, setLastUpdated] = useState(null);
+  // null = the default for this game's state (see activeTab below); a click sets it.
+  const [tab, setTab] = useState(null);
   const navigate = useNavigate();
+  // A game opened from another game's preview (its last five, its season series) goes back there.
+  const { state: routeState } = useLocation();
+  const back = typeof routeState?.backTo === 'string' && routeState.backTo.startsWith('/games/')
+    ? { to: routeState.backTo, label: String(routeState.backLabel || 'PREVIOUS GAME').toUpperCase() }
+    : null;
+  // Dev-only replay mode: ?replay=1 plays a finished game back on the Live Court tab.
+  // import.meta.env.DEV is false in production builds, so the flag does nothing there.
+  const [searchParams] = useSearchParams();
+  const replay = Boolean(import.meta.env?.DEV) && searchParams.get('replay') === '1';
   const gameStatusRef = useRef(null);
   const gameRequestsRef = useRef(new Set());
   const previousGameRef = useRef(null);
@@ -125,15 +138,22 @@ export default function LiveGameDetail() {
     navigate(playerPath(selected), { state: { player: selected } });
   }, [navigate]);
 
+  useEffect(() => { setTab(null); }, [gameId, replay]);
+
   const ready = !loading && !notFound && !error && game;
-  const leaders = ready ? getGameLeaders(game) : [];
+  // Before tip-off the preview's season-leaders card does this job (from current averages), so the strip waits for game stats.
+  const leaders = ready && Number(game.status) !== STATUS_SCHEDULED ? getGameLeaders(game) : [];
   const isLive = Number(game?.status) === STATUS_LIVE;
+  // Live and upcoming games open on the court (the preview before tip-off); finished games on the box score.
+  const activeTab = tab ?? (replay || Number(game?.status) !== STATUS_FINAL ? 'court' : 'box');
+  const courtLabel = Number(game?.status) === STATUS_SCHEDULED ? 'PREVIEW' : 'LIVE COURT';
+  const teams = game ? { home: game.home?.tricode, away: game.away?.tricode } : {};
 
   return (
     <div className="lg-page lg-detail-page">
       {ready ? (
         <section className="lg-hero detail-hero" ref={heroRef}>
-          <GameScoreboard game={game} scoreChanges={scoreChanges} />
+          <GameScoreboard game={game} scoreChanges={scoreChanges} back={back} />
           {leaders.length > 0 && (
             <dl className="detail-leaders" data-slot="stat-strip">
               {leaders.map((leader, index) => (
@@ -166,15 +186,34 @@ export default function LiveGameDetail() {
           <div className="no-games"><h2>UNABLE TO LOAD GAME</h2><p>{error}</p><button className="expand-btn" onClick={() => requestGame(false)}>TRY AGAIN</button></div>
         ) : game && (
           <div className="lg-detail-card detail-body">
-            {Number(game.status) !== STATUS_SCHEDULED && <PeriodMomentum game={game} />}
-            <section className="detail-section detail-boxscore" data-reveal>
-              <h2 className="detail-section-title">Box score</h2>
-              <BoxScore game={game} onPlayerClick={selectPlayer} />
-            </section>
+            <PillNav className="lg-tabs detail-tabs" label="Game detail view" idPrefix="detail"
+              panelId="detail-panel" value={activeTab} onChange={setTab}
+              items={[
+                { id: 'court', label: <span className="lg-tab-label">{courtLabel}</span> },
+                { id: 'box', label: <span className="lg-tab-label">BOX SCORE</span> },
+              ]} />
+            <div id="detail-panel" role="tabpanel" aria-labelledby={`detail-tab-${activeTab}`}>
+              {activeTab === 'box' ? (
+                <>
+                  {Number(game.status) !== STATUS_SCHEDULED && <PeriodMomentum game={game} />}
+                  <section className="detail-section detail-boxscore" data-reveal>
+                    <h2 className="detail-section-title">Box score</h2>
+                    <BoxScore game={game} onPlayerClick={selectPlayer} />
+                  </section>
+                </>
+              ) : (
+                <section className="detail-court">
+                  <h2 className="visually-hidden">{courtLabel === 'PREVIEW' ? 'Game preview' : 'Live court'}</h2>
+                  <CourtView gameId={gameId} status={game.status} teams={teams} game={game} replay={replay} />
+                </section>
+              )}
+            </div>
           </div>
         )}
       </main>
-      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}`} />
+      {/* The leader cards fade in once scanned. They can appear on a later poll (the first basket, the first
+          assist), so the list of cards is part of the key; otherwise a card added mid-game stays invisible. */}
+      <ScrollReveal scanKey={`${loading}:${notFound}:${Boolean(error)}:${game?.gameId}:${activeTab}:${leaders.map(leader => leader.key).join(',')}`} />
       {ready && Number(game.status) !== STATUS_FINAL && (
         <SyncDock watchRef={heroRef} label={isLive ? 'LIVE' : 'PRE-GAME'} live={isLive}
           lastUpdated={lastUpdated} intervalMs={LIVE_GAMES_REFRESH_MS} onRefresh={() => requestGame(true)} />

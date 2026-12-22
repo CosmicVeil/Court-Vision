@@ -88,7 +88,7 @@ test("a favourite's averages are labelled with the season they are from", () => 
   assert.equal(playing.game.path, '/games/1');
   assert.match(playing.game.label, /^vs AAA · /);
   const idle = getHomeFavourite({ ...saved, id: 6 }, games);
-  assert.deepEqual([idle.game, idle.statsLabel, idle.stats.map(stat => stat.value)], [null, 'Season averages', ['9.0', '—', '—']]);
+  assert.deepEqual([idle.game, idle.statsLabel, idle.stats.map(stat => stat.value)], [null, 'Season averages', ['9.0', '–', '–']]);
   const own = getHomeFavourite({ ...saved, season: 2027 }, games);
   assert.deepEqual([own.statsLabel, own.stats[0].value], ['2026-27 season', '9.0'], "his own season beats the roster's last one");
   assert.equal(getHomeFavourite(saved, null).game, undefined, 'unknown until today has loaded');

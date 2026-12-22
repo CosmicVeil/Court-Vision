@@ -39,7 +39,7 @@ export default function PlayerProfile({ player, loading = false, tab, onTabChang
             <InjuryBadge injury={player.injury} />
           </div>
           <p className="pp-meta">
-            <span><strong>Position:</strong> {player.position}</span><span aria-hidden="true">•</span><span><strong>Age:</strong> {player.age ?? '—'}</span>
+            <span><strong>Position:</strong> {player.position}</span><span aria-hidden="true">•</span><span><strong>Age:</strong> {player.age ?? '–'}</span>
           </p>
           {player.injury?.status && (
             <div className="injury-summary">

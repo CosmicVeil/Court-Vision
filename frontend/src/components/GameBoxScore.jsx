@@ -47,7 +47,7 @@ export function GameMatchup({ game, scoreChanges }) {
               </div>
               {index === 0 && (
                 <div className="vs-divider">
-                  {isFuture ? <span className="vs-text">VS</span> : <span className="vs-dash">—</span>}
+                  {isFuture ? <span className="vs-text">VS</span> : <span className="vs-dash">–</span>}
                 </div>
               )}
             </div>
