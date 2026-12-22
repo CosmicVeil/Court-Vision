@@ -426,7 +426,6 @@ export default function HomeIntro({ onPlayerClick }) {
           <div className="hero-cta" data-enter style={enterDelay(1)}>
             <Link to="/stats" className="cta-button primary">EXPLORE STATS</Link>
             <Link to="/recommendations" className="cta-button secondary">GET RECOMMENDATIONS</Link>
-            <a href="#home-games" className="hero-games-link">Today's games</a>
           </div>
         </div>
 
