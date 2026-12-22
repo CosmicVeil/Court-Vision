@@ -196,7 +196,9 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .lg-title .text-ember, .recommendations-title .text-ember { color: inherit; }
 .lg-subtitle, .recommendations-subtitle { margin-left: 0; }
 .lg-tabs { margin-left: 0; }
-.lg-tab.active, .lg-tab[data-indicator-target] { color: #fff; }
+/* Same rule as the player page tabs: only the label over the accent pill takes the surface colour
+   (4.5:1 on --accent-fill in both themes). An active tab the pill has left keeps the normal text colour. */
+.lg-tabs[data-indicator-ready] .lg-tab[data-indicator-target] { color: var(--surface); }
 .tilt-cta { justify-content: flex-start; color: var(--color-ember-orange); padding-top: 10px; border-top: 1px solid var(--border-glass); font-size: 12px; }
 .tilt-cta-label { opacity: 1; translate: none; padding: 0; background: none; border: 0; }
 .tilt-cta-arrow { width: 20px; height: 20px; background: none; }
