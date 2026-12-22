@@ -7,6 +7,7 @@ import CourtCallout from './CourtCallout';
 import PlayByPlayTicker from './PlayByPlayTicker';
 import WinProbChart from './WinProbChart';
 import LeadersCompare from './LeadersCompare';
+import PillNav from './PillNav';
 import StatCompare from './StatCompare';
 import TeamLogo from './TeamLogo';
 import GamePreview from './GamePreview';
@@ -20,18 +21,12 @@ import { getTeamPath } from '../utils/team';
 import './LiveCourt.css';
 
 /**
- * The Gamecast tab, laid out like ESPN's:
+ * The Gamecast tab, split into sub-tabs (the same pills as the box score) so each view stays uncluttered:
  *
- *   left column                       right column
- *   ┌────────────────────────┐        ┌──────────────┐
- *   │ score · clock · mode   │        │ play-by-play │
- *   │ the court              │        │ (scrolls)    │
- *   │ win probability        │        └──────────────┘
- *   │ on the court           │
- *   └────────────────────────┘
- *   ┌────────────────────────────────────────────────┐
- *   │ game leaders  ·  team stats                    │
- *   └────────────────────────────────────────────────┘
+ *   Court            the court (score · clock · mode) beside the play-by-play
+ *   Players          who is on the floor, and the game leaders
+ *   Win probability  the chart, hoverable
+ *   Team stats       side-by-side team numbers
  *
  * Two modes for the court:
  *   live  (default while the game is live): the current period's shots, with new ones playing
@@ -47,6 +42,13 @@ const PBP_POLL_MS = 8000; // the backend keeps a live game's feed for 8s too, so
 const REPLAY_STEP_MS = 3000;
 const REPLAY_STEP_PLAYS = 8;
 const CARD_DELAY_MS = 750; // a scoring card lands about when the ball drops through the net
+
+const SECTIONS = [
+  ['court', 'Court'],
+  ['players', 'Players'],
+  ['winprob', 'Win probability'],
+  ['stats', 'Team stats'],
+];
 
 const TEAM_STAT_ROWS = [
   { key: 'fg', label: 'Field goals' },
@@ -72,6 +74,7 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
 
   // Default mode follows game state; user can override.
   const [mode, setMode] = useState(isFinal && !replay ? 'all' : 'live');
+  const [section, setSection] = useState('court');
   useEffect(() => { setMode(isFinal && !replay ? 'all' : 'live'); }, [isFinal, replay]);
 
   const fetchPlays = useCallback(async (background = false) => {
@@ -125,8 +128,11 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
   const possession = data?.possession || '';
   const latest = plays[plays.length - 1] || {};
 
-  const { live, pending, flight, finishFlight } = useLiveShots(shots, mode === 'live' && !isScheduled && Boolean(data));
-  const callout = useCallout(plays, teams, liveLike && mode === 'live', CARD_DELAY_MS);
+  // Animations only run while the court is on screen. Switching away resets them, and coming back
+  // starts from the shots there are then, so a hidden court never builds up a backlog to replay.
+  const onCourtTab = section === 'court';
+  const { live, pending, flight, finishFlight } = useLiveShots(shots, mode === 'live' && onCourtTab && !isScheduled && Boolean(data));
+  const callout = useCallout(plays, teams, liveLike && mode === 'live' && onCourtTab, CARD_DELAY_MS);
 
   if (isScheduled) return <GamePreview game={game} />;
   if (loading) return <div className="courtview-loading"><div className="spinner" /><p>LOADING COURT...</p></div>;
@@ -153,83 +159,89 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
 
   return (
     <div className="gamecast">
-      <div className="gc-top">
-      <div className="gc-main">
-        <section className="gc-card gc-court-card" aria-label="Live court">
-          <header className="gc-court-head">
-            <div className="gc-scoreline">
-              <Link to={getTeamPath(teams.away)} className="gc-score-team">
-                <TeamLogo tricode={teams.away} className="gc-score-logo" />
-                <span className="gc-score-tri">{teams.away}</span>
-              </Link>
-              <span key={`a${awayScore}`} className={`gc-score ${awayScore > homeScore ? 'is-ahead' : ''}`} data-numeric>{awayScore}</span>
-              <span className="gc-score-sep">–</span>
-              <span key={`h${homeScore}`} className={`gc-score ${homeScore > awayScore ? 'is-ahead' : ''}`} data-numeric>{homeScore}</span>
-              <Link to={getTeamPath(teams.home)} className="gc-score-team">
-                <span className="gc-score-tri">{teams.home}</span>
-                <TeamLogo tricode={teams.home} className="gc-score-logo" />
-              </Link>
-            </div>
-            <div className="gc-court-tools">
-              <GameState isLive={isLive} replay={replay} replayDone={replayDone} isFinal={isFinal}
-                period={latest.period} clock={latest.clock}
-                step={Math.min(uptoRef.current, data.totalPlays || 0)} total={data.totalPlays} />
-              <div className="courtview-mode" role="group" aria-label="Shot display mode">
-                <button type="button" className={`mode-btn ${mode === 'live' ? 'active' : ''}`}
-                  aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
-                <button type="button" className={`mode-btn ${mode === 'all' ? 'active' : ''}`}
-                  aria-pressed={mode === 'all'} onClick={() => setMode('all')}>All shots</button>
+      <PillNav className="bs-tabs gp-tabs" tabClassName="bs-tab" label="Live court section" idPrefix="gc" panelId="gc-panel"
+        value={section} onChange={setSection}
+        items={SECTIONS.map(([id, label]) => ({ id, label }))} />
+
+      <div id="gc-panel" role="tabpanel" aria-labelledby={`gc-tab-${section}`} className="gc-panel">
+        {section === 'court' && (
+          <div className="gc-top">
+            <section className="gc-card gc-court-card" aria-label="Live court">
+              <header className="gc-court-head">
+                <div className="gc-scoreline">
+                  <Link to={getTeamPath(teams.away)} className="gc-score-team">
+                    <TeamLogo tricode={teams.away} className="gc-score-logo" />
+                    <span className="gc-score-tri">{teams.away}</span>
+                  </Link>
+                  <span key={`a${awayScore}`} className={`gc-score ${awayScore > homeScore ? 'is-ahead' : ''}`} data-numeric>{awayScore}</span>
+                  <span className="gc-score-sep">–</span>
+                  <span key={`h${homeScore}`} className={`gc-score ${homeScore > awayScore ? 'is-ahead' : ''}`} data-numeric>{homeScore}</span>
+                  <Link to={getTeamPath(teams.home)} className="gc-score-team">
+                    <span className="gc-score-tri">{teams.home}</span>
+                    <TeamLogo tricode={teams.home} className="gc-score-logo" />
+                  </Link>
+                </div>
+                <div className="gc-court-tools">
+                  {possession && (
+                    <span className="gc-possession" style={{ '--team': kitColor(possession, possession === teams.home ? 'home' : 'away') }}>
+                      <span className="gc-possession-dot" />{teamNickname(possession)} ball
+                    </span>
+                  )}
+                  <GameState isLive={isLive} replay={replay} replayDone={replayDone} isFinal={isFinal}
+                    period={latest.period} clock={latest.clock}
+                    step={Math.min(uptoRef.current, data.totalPlays || 0)} total={data.totalPlays} />
+                  <div className="courtview-mode" role="group" aria-label="Shot display mode">
+                    <button type="button" className={`mode-btn ${mode === 'live' ? 'active' : ''}`}
+                      aria-pressed={mode === 'live'} onClick={() => setMode('live')}>Live</button>
+                    <button type="button" className={`mode-btn ${mode === 'all' ? 'active' : ''}`}
+                      aria-pressed={mode === 'all'} onClick={() => setMode('all')}>All shots</button>
+                  </div>
+                </div>
+              </header>
+
+              <div className="court-stage">
+                <ShotChart shots={shots} liveShots={live} pending={pending} period={latest.period} flight={flight}
+                  onFlightDone={finishFlight} teams={teams} mode={mode} />
+                <CourtCallout key={callout?.play?.id} callout={callout} />
               </div>
-            </div>
-          </header>
+            </section>
 
-          {(possession || latest.text) && (
-            <div className="gc-state">
-              {possession && (
-                <span className="gc-possession" style={{ '--team': kitColor(possession, possession === teams.home ? 'home' : 'away') }}>
-                  <span className="gc-possession-dot" />{teamNickname(possession)} ball
-                </span>
-              )}
-              {latest.text && (
-                <span className="gc-flow"><span className="gc-flow-label">Last play</span> {latest.text}</span>
-              )}
-            </div>
-          )}
-
-          <div className="court-stage">
-            <ShotChart shots={shots} liveShots={live} pending={pending} period={latest.period} flight={flight}
-              onFlightDone={finishFlight} teams={teams} mode={mode} />
-            <CourtCallout key={callout?.play?.id} callout={callout} />
+            <aside className="gc-side">
+              <section className="gc-card gc-pbp" aria-label="Play-by-play">
+                <h3 className="gc-card-title">Play-by-play</h3>
+                <PlayByPlayTicker plays={plays} isLive={liveLike} />
+              </section>
+            </aside>
           </div>
-        </section>
+        )}
 
-        <section className="gc-card" aria-label="Win probability">
-          <WinProbChart plays={plays} teams={teams} />
-        </section>
+        {section === 'players' && (
+          <>
+            <section className="gc-card" aria-label="On the court">
+              <h3 className="gc-card-title">On the court</h3>
+              <OnCourt onCourt={onCourt} teams={teams} possession={possession} />
+            </section>
+            {leaders.length > 0 && (
+              <section className="gc-card">
+                <LeadersCompare rows={leaders} awayTricode={teams.away} homeTricode={teams.home}
+                  title="Game leaders" middle={isFinal ? 'Final' : when || 'In progress'} />
+              </section>
+            )}
+          </>
+        )}
 
-        <section className="gc-card" aria-label="On the court">
-          <h3 className="gc-card-title">On the court</h3>
-          <OnCourt onCourt={onCourt} teams={teams} possession={possession} />
-        </section>
+        {section === 'winprob' && (
+          <section className="gc-card" aria-label="Win probability">
+            <WinProbChart plays={plays} teams={teams} />
+          </section>
+        )}
+
+        {section === 'stats' && (
+          <section className="gc-card">
+            <StatCompare rows={statRows} awayTricode={teams.away} homeTricode={teams.home} />
+          </section>
+        )}
       </div>
-
-      <aside className="gc-side">
-        <section className="gc-card gc-pbp" aria-label="Play-by-play">
-          <h3 className="gc-card-title">Play-by-play</h3>
-          <PlayByPlayTicker plays={plays} isLive={liveLike} />
-        </section>
-      </aside>
-      </div>
-
-      {leaders.length > 0 && (
-        <section className="gc-card gc-wide">
-          <LeadersCompare rows={leaders} awayTricode={teams.away} homeTricode={teams.home}
-            title="Game leaders" middle={isFinal ? 'Final' : when || 'In progress'} />
-        </section>
-      )}
-      <section className="gc-card gc-wide">
-        <StatCompare rows={statRows} awayTricode={teams.away} homeTricode={teams.home} />
-      </section>
     </div>
   );
 }
