@@ -340,13 +340,23 @@
 /* ---------- win probability ---------- */
 .winprob-readout { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: var(--text-sm); font-weight: 700; }
 .winprob-readout b { font-size: 1.3rem; }
+/* Team colours are dots, not text: yellow or grey text vanishes on white, dark blue on the dark page. */
+.winprob-readout > span::before, .winprob-tip-row > span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--team);
+}
 .winprob-svg { display: block; width: 100%; height: auto; overflow: visible; }
 .winprob-grid { stroke: var(--border-glass); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .winprob-mid { stroke: var(--text-secondary); stroke-opacity: 0.55; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .winprob-area { fill-opacity: 0.38; }
 .winprob-line { fill: none; stroke: var(--text-primary); stroke-width: 1.8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .winprob-dot { fill: var(--text-primary); stroke: var(--surface); stroke-width: 1.5; }
-.winprob-tag { font-size: 9px; font-weight: 800; opacity: 0.9; }
+.winprob-tag { fill: var(--text-primary); font-size: 9px; font-weight: 800; opacity: 0.9; }
 .winprob-axis { display: grid; margin-top: 4px; color: var(--text-secondary); font-size: 0.7rem; font-weight: 600; text-align: center; }
 
 /* ---------- on the court ---------- */
@@ -550,7 +560,7 @@
 @media (max-width: 760px) {
   .gc-card { padding: 16px; }
   .oncourt, .gp, .gp-last, .gp-injuries { grid-template-columns: minmax(0, 1fr); }
-  .gp-predictor { grid-template-columns: 1fr auto 1fr; gap: 6px; }
+  .gp-predictor { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; }
   .gp-pct b { font-size: 1.5rem; }
   .gp-donut { width: 130px; }
   .shotchart-legend { display: none; }
@@ -778,3 +788,17 @@ a.pbp-face:hover .pbp-face-name { color: var(--color-ember-orange); }
   .gp-donut-tip { animation: none; }
   .gp-arc { transition: none; }
 }
+/* Small phones: anything wider than the screen widens the whole page, and the fixed site header with it. */
+@media (max-width: 400px) {
+  .gp-pct { padding: 8px 0; }
+  .gp-pct b { font-size: 1.25rem; }
+  .gp-donut { width: 100px; }
+  .gc-scoreline, .gc-score-team { gap: 6px; }
+  .gc-score-logo { --logo-size: 26px; }
+}
+
+/* Light theme: small coloured text needs a paler background than the dark theme's to reach 4.5:1 contrast. */
+[data-theme="light"] :is(.pbp-face, .oncourt-team) { background: var(--bg-main); }
+[data-theme="light"] .gp-result.is-W { background: color-mix(in srgb, var(--positive) 10%, transparent); }
+[data-theme="light"] :is(.gp-result.is-L, .gp-status.is-out, .gp-status.is-susp) { background: color-mix(in srgb, var(--negative) 10%, transparent); }
+[data-theme="light"] .gp-status:not(.is-out, .is-susp) { background: color-mix(in srgb, var(--warning) 10%, transparent); }

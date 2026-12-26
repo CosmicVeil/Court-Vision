@@ -95,10 +95,12 @@ export function colorDistance(a, b) {
 }
 
 const CLASH = 70;
-const NEUTRAL = '#c9ced6';
+// A theme token (styles/theme.css): pale grey on the dark page, a darker one on the light page.
+// CSS variables only work in CSS, so use these colours in `style`, not in SVG attributes like fill="…".
+const NEUTRAL = 'var(--team-neutral)';
 
 /**
- * One colour per team for bars, donuts and win charts. These sit on the dark page, so they use each
+ * One colour per team for bars, donuts and win charts. These sit on the page, so they use each
  * team's brighter display colour (navy and purple kits would vanish). When the two are too alike
  * (76ers at Knicks, Pistons at Rockets), home turns neutral grey so the two sides stay distinguishable.
  */
