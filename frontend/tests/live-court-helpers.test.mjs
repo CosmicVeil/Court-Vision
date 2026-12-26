@@ -250,17 +250,30 @@ test('stat comparison bars read shooting lines as percentages and ignore blanks'
   assert.equal(statNumber(undefined), null);
 });
 
-test('matchup colours stay readable on the dark page and never match each other', () => {
+test('matchup colours stay readable on the page and never match each other', () => {
   const { away, home } = colors.matchupColors('PHI', 'BOS');
   assert.equal(away, '#006BB6');
   assert.equal(home, '#007A33');
   assert.equal(colors.matchupColors('BOS', 'CHA').home, '#00788C', 'Charlotte uses its bright teal, not the near-black purple');
-  assert.equal(colors.matchupColors('PHI', 'NYK').home, '#c9ced6', 'identical blues: home goes neutral');
-  assert.equal(colors.matchupColors('PHI', 'CHA').home, '#c9ced6', 'blue and teal are close enough to confuse');
+  assert.equal(colors.matchupColors('PHI', 'NYK').home, 'var(--team-neutral)', 'identical blues: home goes neutral');
+  assert.equal(colors.matchupColors('PHI', 'CHA').home, 'var(--team-neutral)', 'blue and teal are close enough to confuse');
   assert.notEqual(colors.matchupColors('DET', 'HOU').home, colors.matchupColors('DET', 'HOU').away, 'two reds stay distinguishable');
   assert.equal(colors.colorDistance('#000000', '#000000'), 0);
   assert.ok(colors.colorDistance('#000000', '#ffffff') > 400);
   assert.doesNotThrow(() => colors.matchupColors('???', undefined));
+});
+
+// The neutral stands in for the home colour, so it must differ from every away colour it is paired with on the light page.
+test('each theme has a neutral team colour, and the light one is distinct from every away team it can face', async () => {
+  const [{ readFile }, { TEAMS, getTeamColor }] = await Promise.all([import('node:fs/promises'), import('../src/utils/team.js')]);
+  const css = await readFile(new URL('../src/styles/theme.css', import.meta.url), 'utf8');
+  const neutrals = [...css.matchAll(/--team-neutral: (#[\da-f]{6});/g)].map(match => match[1]);
+  assert.equal(neutrals.length, 2, 'one for dark, one for light');
+  const light = neutrals[1];
+  for (const away of Object.keys(TEAMS)) {
+    const usesNeutral = Object.keys(TEAMS).some(home => home !== away && colors.matchupColors(away, home).home.startsWith('var('));
+    if (usesNeutral) assert.ok(colors.colorDistance(getTeamColor(away), light) >= 70, `${away} vs the light neutral`);
+  }
 });
 
 // ---- score prediction (review: "score predictions for both teams") ----

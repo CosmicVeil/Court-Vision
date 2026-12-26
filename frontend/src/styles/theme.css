@@ -20,6 +20,7 @@
   --warning: #e8be70;
   --shadow: none;
   --court-net: #d1d6d9;
+  --team-neutral: #c9ced6;
   --color-onyx: var(--bg-main);
   --color-graphite: var(--surface);
   --color-stone: var(--text-secondary);
@@ -56,6 +57,7 @@
   --negative: #bb3038;
   --warning: #856016;
   --court-net: #58625e;
+  --team-neutral: #6b6256;
   --shadow: none;
 }
 body { background: var(--bg-main); color: var(--text-primary); }

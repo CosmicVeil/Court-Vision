@@ -69,8 +69,8 @@ export default function WinProbChart({ plays, teams }) {
     <section className="winprob" aria-label="Win probability">
       <h3 className="gc-card-title">Win probability</h3>
       <div className="winprob-readout">
-        <span style={{ color: awayColor }}><b data-numeric>{now.away}%</b> {teamNickname(teams.away)}</span>
-        <span style={{ color: homeColor }}>{teamNickname(teams.home)} <b data-numeric>{now.home}%</b></span>
+        <span style={{ '--team': awayColor }}><b data-numeric>{now.away}%</b> {teamNickname(teams.away)}</span>
+        <span style={{ '--team': homeColor }}>{teamNickname(teams.home)} <b data-numeric>{now.home}%</b></span>
       </div>
       <div className="winprob-plot">
       <svg className="winprob-svg" viewBox={`0 0 ${W} ${H}`} role="img" tabIndex={0}
@@ -86,8 +86,8 @@ export default function WinProbChart({ plays, teams }) {
         <line className="winprob-mid" x1="0" x2={W} y1={MID} y2={MID} />
         {area && (
           <>
-            <path d={area} fill={homeColor} className="winprob-area" clipPath="url(#winprob-home)" />
-            <path d={area} fill={awayColor} className="winprob-area" clipPath="url(#winprob-away)" />
+            <path d={area} style={{ fill: homeColor }} className="winprob-area" clipPath="url(#winprob-home)" />
+            <path d={area} style={{ fill: awayColor }} className="winprob-area" clipPath="url(#winprob-away)" />
             <polyline points={line} className="winprob-line" />
             {end && !hoverAt && <circle cx={end[0]} cy={end[1]} r="3.2" className="winprob-dot" />}
           </>
@@ -98,16 +98,16 @@ export default function WinProbChart({ plays, teams }) {
             <circle cx={hoverAt[0]} cy={hoverAt[1]} r="3.6" className="winprob-dot" />
           </>
         )}
-        <text x="4" y={TOP + 9} className="winprob-tag" style={{ fill: homeColor }}>{teams.home}</text>
-        <text x="4" y={BOTTOM - 3} className="winprob-tag" style={{ fill: awayColor }}>{teams.away}</text>
+        <text x="4" y={TOP + 9} className="winprob-tag">{teams.home}</text>
+        <text x="4" y={BOTTOM - 3} className="winprob-tag">{teams.away}</text>
       </svg>
       {hovered && (
         <div className={`winprob-tip ${hoverAt[0] > W * 0.6 ? 'is-left' : ''}`} role="status"
           style={{ left: `${(hoverAt[0] / W) * 100}%` }}>
           <span className="winprob-tip-when" data-numeric>{[formatPeriod(hovered.period), hovered.clock].filter(Boolean).join(' · ')}</span>
           <span className="winprob-tip-score" data-numeric>{teams.away} {hovered.awayScore} – {hovered.homeScore} {teams.home}</span>
-          <span className="winprob-tip-row" style={{ color: awayColor }}>{teamNickname(teams.away)} <b data-numeric>{hovered.away}%</b></span>
-          <span className="winprob-tip-row" style={{ color: homeColor }}>{teamNickname(teams.home)} <b data-numeric>{hovered.home}%</b></span>
+          <span className="winprob-tip-row" style={{ '--team': awayColor }}><span>{teamNickname(teams.away)}</span> <b data-numeric>{hovered.away}%</b></span>
+          <span className="winprob-tip-row" style={{ '--team': homeColor }}><span>{teamNickname(teams.home)}</span> <b data-numeric>{hovered.home}%</b></span>
         </div>
       )}
       </div>

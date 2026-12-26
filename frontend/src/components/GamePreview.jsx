@@ -209,9 +209,9 @@ function Predictor({ sides, score }) {
       <div className="gp-donut-wrap">
         <svg className="gp-donut" viewBox="0 0 140 140" role="img"
           aria-label={`${teamNickname(away.tricode)} ${away.pct} percent, ${teamNickname(home.tricode)} ${home.pct} percent`}>
-          <circle cx="70" cy="70" r={R} fill="none" stroke={home.color} className={`gp-arc ${active === 'home' ? 'is-active' : ''}`}
+          <circle cx="70" cy="70" r={R} fill="none" style={{ stroke: home.color }} className={`gp-arc ${active === 'home' ? 'is-active' : ''}`}
             {...hover('home')} />
-          <circle cx="70" cy="70" r={R} fill="none" stroke={away.color} className={`gp-arc ${active === 'away' ? 'is-active' : ''}`}
+          <circle cx="70" cy="70" r={R} fill="none" style={{ stroke: away.color }} className={`gp-arc ${active === 'away' ? 'is-active' : ''}`}
             strokeDasharray={`${(C * away.pct) / 100} ${C}`} transform="rotate(-90 70 70)" {...hover('away')} />
           <image href={espnLogoUrl(away.tricode)} x="32" y="49" width="34" height="34" />
           <image href={espnLogoUrl(home.tricode)} x="74" y="49" width="34" height="34" />
