@@ -29,8 +29,11 @@ class FakeConnection:
             raise RuntimeError('db down')
         result = MagicMock()
         reset = self.state['reset']
-        if sql.startswith('SELECT id, email FROM users'):
-            result.fetchone.return_value = ACCOUNT if params[0] == ACCOUNT['email'] else None
+        if sql.startswith('SELECT id, email, password FROM users'):
+            found = params[0] == ACCOUNT['email']
+            result.fetchone.return_value = {**ACCOUNT, 'password': self.state['password']} if found else None
+        elif sql == 'SELECT 1 FROM users WHERE id = %s AND password = %s FOR SHARE':
+            result.fetchone.return_value = {'?column?': 1} if params[1] == self.state['password'] else None
         elif sql.startswith('SELECT user_id FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW()'):
             result.fetchone.return_value = {'user_id': reset[params[0]]} if params[0] in reset else None
         elif sql == 'SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE':
@@ -107,6 +110,19 @@ class ForgotPasswordTests(PasswordResetTestCase):
         self.assertIn(f'https://courtvision.works/reset-password#token={token}', text)
         self.assertIn(token, html)
         self.assertEqual(self.db.state['reset'], {_hash_token(token): 1})
+
+    def test_no_link_if_the_password_changed_before_it_was_made(self):
+        class LateThread(NowThread):
+            def __init__(thread, target, args):
+                def run():
+                    self.db.state['password'] = 'changed-by-another-link'
+                    target(*args)
+                thread.start = run
+
+        with patch.object(password_reset.threading, 'Thread', LateThread):
+            self.assertEqual(self.forgot().status_code, 200)
+        self.assertEqual(self.db.state['reset'], {})
+        self.send.assert_not_called()
 
     def test_unknown_email_gets_the_same_answer_and_no_email(self):
         known, unknown = self.forgot(), self.forgot('nobody@example.com')

@@ -191,6 +191,8 @@ def delete_user(user_id: int) -> bool:
     conn = None
     try:
         conn = get_db()
+        # Lock the account first, as a password reset does, so the two can't deadlock.
+        conn.execute('SELECT 1 FROM users WHERE id = %s FOR UPDATE', (user_id,))
         conn.execute('DELETE FROM saved_players WHERE user_id = %s', (user_id,))
         conn.execute('DELETE FROM auth_tokens WHERE user_id = %s', (user_id,))
         cursor = conn.execute('DELETE FROM users WHERE id = %s', (user_id,))

@@ -297,6 +297,7 @@ export const checkAuth = async () => {
       headers: {
         'Authorization': `Bearer ${token}`,
       },
+      signal: AbortSignal.timeout(5000),
     });
 
     const data = await response.json();

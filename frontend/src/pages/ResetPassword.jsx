@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import "./Auth.css";
 import { enterDelay } from "../utils/scrollReveal";
 import { checkAuth, resetPassword } from "../utils/auth";
@@ -46,14 +46,14 @@ const ResetForm = ({ token }) => {
 
     setLoading(true);
     const result = await resetPassword(token, formData.password);
-    setLoading(false);
     if (result.success) {
       clearResetToken(token);
       // The reset ended every session of that account. If this browser holds one, drop it; a session of
-      // another account stays.
-      checkAuth();
+      // another account stays. Finished before Login opens: ending a session cancels a login in progress.
+      await checkAuth();
       if (isOpen.current) navigate("/login", { replace: true, state: { passwordReset: true } });
     } else {
+      setLoading(false);
       setSubmitError(result.message || "Couldn't change your password. Please try again.");
     }
   };
@@ -92,11 +92,15 @@ const ResetForm = ({ token }) => {
 };
 
 const ResetPassword = () => {
-  const { hash } = useLocation();
   const [token, setToken] = useState(takeResetToken);
 
-  // Opening a second link in this tab only changes the part after #, which doesn't reload the page.
-  useEffect(() => { setToken(takeResetToken()); }, [hash]);
+  // Opening a second link in this tab, or going Back to the first, doesn't reload the page. Listened to
+  // directly: with their tokens taken out, both have the same address, so useLocation sees no change.
+  useEffect(() => {
+    const update = () => setToken(takeResetToken());
+    window.addEventListener("popstate", update);
+    return () => window.removeEventListener("popstate", update);
+  }, []);
 
   return (
     <main className="auth-page">

@@ -1,21 +1,29 @@
 // The token from an emailed reset link (/reset-password#token=...). It can change the account's
 // password, so it is taken out of the address bar as soon as this module loads, which is before
 // main.jsx starts Google Analytics, and kept only in memory.
-let token = null;
+//
+// Each token belongs to the history entry its link opened: the entry's state holds an id, and this maps
+// ids to tokens. So going Back from a second link returns to the first one's token, not the second's.
+const tokens = new Map();
 
-// Moves a token from the address bar into memory, if there is one, and returns the current token.
+// The current history entry's token, moved out of the address bar first if it is still there; or null.
 export const takeResetToken = () => {
-  if (typeof window === 'undefined' || !window.location) return token;
+  if (typeof window === 'undefined' || !window.location) return null;
   const { pathname, search, hash } = window.location;
-  const found = /^\/reset-password\/*$/i.test(pathname) && new URLSearchParams(hash.slice(1)).get('token');
+  if (!/^\/reset-password\/*$/i.test(pathname)) return null;
+  const found = new URLSearchParams(hash.slice(1)).get('token');
   if (found) {
-    token = found;
-    window.history.replaceState(window.history.state, '', `${pathname}${search}`);
+    // The time keeps ids unique across reloads, which empty the map but not the history.
+    const resetLink = `${Date.now()}-${tokens.size}`;
+    tokens.set(resetLink, found);
+    window.history.replaceState({ ...window.history.state, resetLink }, '', `${pathname}${search}`);
   }
-  return token;
+  return tokens.get(window.history.state?.resetLink) ?? null;
 };
 
-// Forgets a used token, unless a newer link has replaced it.
-export const clearResetToken = (used) => { if (token === used) token = null; };
+// Forgets a used token, wherever it was opened.
+export const clearResetToken = (used) => {
+  for (const [id, token] of tokens) if (token === used) tokens.delete(id);
+};
 
 takeResetToken();

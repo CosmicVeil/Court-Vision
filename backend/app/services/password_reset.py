@@ -24,20 +24,27 @@ def _hash_token(token: str) -> str:
 
 
 def find_account(email: str) -> Optional[Dict]:
-    """The account's id and email, or None. Raises when the database can't say, so an outage isn't
+    """The account's id, email and password hash, or None. Raises when the database can't say, so an outage isn't
     reported as "check your inbox"."""
     conn = get_db()
     try:
-        return conn.execute('SELECT id, email FROM users WHERE email = %s', (email,)).fetchone()
+        return conn.execute('SELECT id, email, password FROM users WHERE email = %s', (email,)).fetchone()
     finally:
         conn.close()
 
 
-def create_reset_token(user_id: int) -> str:
-    """Earlier links stay valid until they expire or one is used: emails can arrive out of order."""
+def create_reset_token(user_id: int, password_hash: str) -> Optional[str]:
+    """None if the password is no longer `password_hash`, the one when the link was asked for: a reset ends
+    every link asked for before it, including one still being made. Until then earlier links stay valid,
+    as emails can arrive out of order."""
     token = secrets.token_urlsafe(32)
     conn = get_db()
     try:
+        # Locked and rechecked first, like create_token in app/auth.py.
+        if not conn.execute(
+            'SELECT 1 FROM users WHERE id = %s AND password = %s FOR SHARE', (user_id, password_hash)
+        ).fetchone():
+            return None
         conn.execute('DELETE FROM password_reset_tokens WHERE expires_at <= NOW()')
         conn.execute(
             'INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) '
@@ -50,11 +57,14 @@ def create_reset_token(user_id: int) -> str:
         conn.close()
 
 
-def send_reset_email(user_id: int, email: str) -> None:
+def send_reset_email(user_id: int, email: str, password_hash: str) -> None:
     try:
+        token = create_reset_token(user_id, password_hash)
+        if not token:
+            return
         # After #, so the token is never sent to a web server, its logs or a Referer header. The site
         # address comes from config: building it from the request would let a forged Host pick it.
-        link = f'{site_url()}/reset-password#token={create_reset_token(user_id)}'
+        link = f'{site_url()}/reset-password#token={token}'
         expiry = f'It works once and expires in {PASSWORD_RESET_EXPIRY_MINUTES} minutes.'
         ignore = "If you didn't ask for this, ignore this email and your password stays the same."
         send_email(
@@ -75,7 +85,8 @@ def request_reset(email: str) -> None:
     """
     account = find_account(email)
     if account and email_limiter.hit(str(account['id']))[0]:
-        threading.Thread(target=send_reset_email, args=(account['id'], account['email'])).start()
+        threading.Thread(target=send_reset_email,
+                         args=(account['id'], account['email'], account['password'])).start()
 
 
 def reset_password(token: str, password: str) -> bool:
@@ -91,7 +102,7 @@ def reset_password(token: str, password: str) -> bool:
             return False
         user_id = row['user_id']
         # Lock the account before touching its tokens, so resets (even with different links) take turns
-        # instead of deadlocking. NO KEY: new tokens referencing the account needn't wait.
+        # instead of deadlocking.
         conn.execute('SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE', (user_id,))
         # Check again now that it's our turn: DELETE ... RETURNING tests and uses up the link in one step.
         if not conn.execute(
