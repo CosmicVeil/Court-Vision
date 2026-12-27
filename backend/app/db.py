@@ -128,13 +128,13 @@ def create_user(first_name: str, last_name: str, email: str, password: str) -> T
             conn.close()
 
 def authenticate_user(email: str, password: str) -> Tuple[bool, Optional[Dict], str]:
+    """On success the user still has the stored `password` hash, which create_token needs."""
     user = get_user_by_email(email)
     if not user:
         return False, None, "No account found with this email address"
     if not check_password_hash(user['password'], password):
         return False, None, "Incorrect password"
-    user_safe = {k: v for k, v in user.items() if k != 'password'}
-    return True, user_safe, "Login successful"
+    return True, user, "Login successful"
 
 def set_fantasy_scoring(user_id: int, setting: Dict) -> bool:
     """Store a user's normalized fantasy scoring setting (see app.utils.fantasy.normalize_setting)."""

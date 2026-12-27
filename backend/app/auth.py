@@ -14,11 +14,20 @@ def _hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def create_token(user_id: int) -> str:
+def create_token(user_id: int, password_hash: Optional[str] = None) -> Optional[str]:
+    """Start a session. With `password_hash` (the hash login checked the password against), returns None
+    if the password has changed since, so a login can't outlive a password reset it overlapped with."""
     token = secrets.token_urlsafe(32)
     conn = None
     try:
         conn = get_db()
+        # FOR SHARE makes a password reset wait until this token is saved, so it deletes it too; if the
+        # reset came first, this waits and then finds the new hash. First statement, so that nothing is
+        # locked while waiting.
+        if password_hash is not None and not conn.execute(
+            'SELECT 1 FROM users WHERE id = %s AND password = %s FOR SHARE', (user_id, password_hash)
+        ).fetchone():
+            return None
         conn.execute('DELETE FROM auth_tokens WHERE expires_at <= NOW()')
         conn.execute(
             'INSERT INTO auth_tokens (token_hash, user_id, expires_at) '

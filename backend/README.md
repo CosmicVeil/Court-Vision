@@ -42,8 +42,8 @@ out everywhere. Code: `app/services/password_reset.py`; tests: `tests/test_passw
 
 Emails go through [Resend](https://resend.com) over HTTPS (Render's free plan blocks SMTP). In
 production, verify the sending domain in Resend and set `RESEND_API_KEY` on Render; until then the
-route answers 503. Optional: `EMAIL_FROM` and `SITE_URL`. Locally, with no key, the email and its link are
-printed to the backend's log.
+route answers 503. Optional: `EMAIL_FROM` and `SITE_URL`. Locally, set
+`EMAIL_TO_CONSOLE=true` in `backend/.env` to print the email and its link to the backend's log instead.
 
 ## Scripts
 

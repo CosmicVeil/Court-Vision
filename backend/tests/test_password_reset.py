@@ -13,7 +13,7 @@ from app.services import password_reset
 from app.services.password_reset import _hash_token
 
 ACCOUNT = {'id': 1, 'email': 'alice@example.com'}
-LOCAL = {'RENDER': '', 'RESEND_API_KEY': '', 'SITE_URL': ''}
+LOCAL = {'EMAIL_TO_CONSOLE': 'true', 'RESEND_API_KEY': '', 'SITE_URL': ''}
 
 
 class FakeConnection:
@@ -31,6 +31,11 @@ class FakeConnection:
         reset = self.state['reset']
         if sql.startswith('SELECT id, email FROM users'):
             result.fetchone.return_value = ACCOUNT if params[0] == ACCOUNT['email'] else None
+        elif sql.startswith('SELECT user_id FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW()'):
+            result.fetchone.return_value = {'user_id': reset[params[0]]} if params[0] in reset else None
+        elif sql == 'SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE':
+            if self.db.on_lock:
+                self.db.on_lock(reset)
         elif sql.startswith('DELETE FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW()'):
             user_id = reset.pop(params[0], None)
             result.fetchone.return_value = {'user_id': user_id} if user_id else None
@@ -59,6 +64,7 @@ class FakeDb:
     def __init__(self):
         self.state = {'reset': {}, 'password': 'old', 'signed_in': True}
         self.fail_on = None
+        self.on_lock = None  # called with the reset tokens once the account is locked
 
 
 class NowThread:
@@ -121,8 +127,8 @@ class ForgotPasswordTests(PasswordResetTestCase):
         self.db.fail_on = 'SELECT'
         self.assertEqual(self.forgot().status_code, 503)
 
-    def test_production_without_a_key_is_503(self):
-        with patch.dict(os.environ, {'RENDER': 'true'}):
+    def test_without_a_key_or_console_opt_in_is_503(self):
+        with patch.dict(os.environ, {'EMAIL_TO_CONSOLE': ''}):
             self.assertEqual(self.forgot().status_code, 503)
         self.send.assert_not_called()
 
@@ -161,6 +167,12 @@ class ResetPasswordTests(PasswordResetTestCase):
 
         self.assertEqual(self.reset(self.token).status_code, 400)
         self.assertEqual(self.reset(self.emailed_token()).status_code, 400)
+
+    def test_link_used_up_while_waiting_for_the_account_is_400(self):
+        self.db.on_lock = lambda tokens: tokens.clear()
+
+        self.assertEqual(self.reset(self.token).status_code, 400)
+        self.assertEqual(self.db.state['password'], 'old')
 
     def test_unknown_or_malformed_token_is_400(self):
         for token in ('wrong', '', None, 5):
@@ -202,12 +214,12 @@ class SendEmailTests(unittest.TestCase):
             'subject': 'Subject', 'text': 'secret link', 'html': '<p>secret link</p>'})
         post.return_value.raise_for_status.assert_called_once_with()
 
-    def test_without_a_key_prints_locally_but_never_in_production(self):
+    def test_without_a_key_prints_only_when_opted_in(self):
         with patch.dict(os.environ, LOCAL), patch('builtins.print') as printed:
             email_service.send_email(*self.MESSAGE)
             self.assertIn('secret link', printed.call_args.args[0])
             printed.reset_mock()
-            with patch.dict(os.environ, {'RENDER': 'true'}), self.assertRaises(RuntimeError):
+            with patch.dict(os.environ, {'EMAIL_TO_CONSOLE': ''}), self.assertRaises(RuntimeError):
                 email_service.send_email(*self.MESSAGE)
             printed.assert_not_called()
 

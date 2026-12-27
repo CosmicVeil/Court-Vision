@@ -79,10 +79,6 @@ def site_url() -> str:
     return (os.environ.get('SITE_URL', '').strip() or DEFAULT_SITE_URL).rstrip('/')
 
 
-def is_production() -> bool:
-    return os.environ.get('RENDER') in ('true', '1')
-
-
 def is_low_memory() -> bool:
     """True on Render (or when LOW_MEMORY is set): serve the static predictions cache
     instead of loading the full model."""

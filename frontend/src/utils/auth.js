@@ -306,7 +306,8 @@ export const checkAuth = async () => {
       return { authenticated: true, user: data.user || getUser() };
     }
 
-    expireSession(token);
+    // Only 401 means the token is bad; an outage must not sign anyone out.
+    if (response.status === 401) expireSession(token);
     return { authenticated: false };
   } catch (error) {
     console.error('Auth check error:', error);

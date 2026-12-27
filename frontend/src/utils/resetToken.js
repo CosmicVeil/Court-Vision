@@ -15,6 +15,7 @@ export const takeResetToken = () => {
   return token;
 };
 
-export const clearResetToken = () => { token = null; };
+// Forgets a used token, unless a newer link has replaced it.
+export const clearResetToken = (used) => { if (token === used) token = null; };
 
 takeResetToken();

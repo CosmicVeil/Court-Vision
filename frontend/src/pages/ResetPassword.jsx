@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
 import { enterDelay } from "../utils/scrollReveal";
-import { resetPassword } from "../utils/auth";
+import { checkAuth, resetPassword } from "../utils/auth";
 import { clearResetToken, takeResetToken } from "../utils/resetToken";
 
 const FIELDS = [
@@ -10,17 +10,20 @@ const FIELDS = [
   { name: "confirmPassword", label: "CONFIRM PASSWORD", placeholder: "Confirm your new password" },
 ];
 
-const ResetPassword = () => {
+const ResetForm = ({ token }) => {
   const navigate = useNavigate();
-  const { hash } = useLocation();
-  const [token, setToken] = useState(takeResetToken);
   const [formData, setFormData] = useState({ password: "", confirmPassword: "" });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Opening a second link in this tab only changes the part after #, which doesn't reload the page.
-  useEffect(() => { setToken(takeResetToken()); }, [hash]);
+  // False once this form is gone (another link was opened, or the page was left): a late answer must
+  // not move the user off what they are doing now.
+  const isOpen = useRef(false);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => { isOpen.current = false; };
+  }, []);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -45,12 +48,55 @@ const ResetPassword = () => {
     const result = await resetPassword(token, formData.password);
     setLoading(false);
     if (result.success) {
-      clearResetToken();
-      navigate("/login", { replace: true, state: { passwordReset: true } });
+      clearResetToken(token);
+      // The reset ended every session of that account. If this browser holds one, drop it; a session of
+      // another account stays.
+      checkAuth();
+      if (isOpen.current) navigate("/login", { replace: true, state: { passwordReset: true } });
     } else {
       setSubmitError(result.message || "Couldn't change your password. Please try again.");
     }
   };
+
+  return (
+    <form className="auth-form" data-enter style={enterDelay(3)} onSubmit={handleSubmit} noValidate>
+      {FIELDS.map(({ name, label, placeholder }) => (
+        <div className="auth-field" key={name}>
+          <label htmlFor={name}>{label}</label>
+          <input
+            type="password"
+            id={name}
+            name={name}
+            autoComplete="new-password"
+            value={formData[name]}
+            onChange={handleChange}
+            required
+            placeholder={placeholder}
+            aria-invalid={Boolean(errors[name])}
+            aria-describedby={errors[name] ? `${name}-error` : undefined}
+            disabled={loading}
+          />
+          {errors[name] && <span className="auth-field-error" id={`${name}-error`}>{errors[name]}</span>}
+        </div>
+      ))}
+      {submitError && (
+        <div className="auth-error" role="alert">
+          {submitError}
+        </div>
+      )}
+      <button type="submit" className="auth-submit" disabled={loading}>
+        {loading ? "SAVING..." : "CHANGE PASSWORD"}
+      </button>
+    </form>
+  );
+};
+
+const ResetPassword = () => {
+  const { hash } = useLocation();
+  const [token, setToken] = useState(takeResetToken);
+
+  // Opening a second link in this tab only changes the part after #, which doesn't reload the page.
+  useEffect(() => { setToken(takeResetToken()); }, [hash]);
 
   return (
     <main className="auth-page">
@@ -66,37 +112,8 @@ const ResetPassword = () => {
               : "Open the link in your reset email again, or ask for a new one."}
           </p>
         </header>
-        {token && (
-          <form className="auth-form" data-enter style={enterDelay(3)} onSubmit={handleSubmit} noValidate>
-            {FIELDS.map(({ name, label, placeholder }) => (
-              <div className="auth-field" key={name}>
-                <label htmlFor={name}>{label}</label>
-                <input
-                  type="password"
-                  id={name}
-                  name={name}
-                  autoComplete="new-password"
-                  value={formData[name]}
-                  onChange={handleChange}
-                  required
-                  placeholder={placeholder}
-                  aria-invalid={Boolean(errors[name])}
-                  aria-describedby={errors[name] ? `${name}-error` : undefined}
-                  disabled={loading}
-                />
-                {errors[name] && <span className="auth-field-error" id={`${name}-error`}>{errors[name]}</span>}
-              </div>
-            ))}
-            {submitError && (
-              <div className="auth-error" role="alert">
-                {submitError}
-              </div>
-            )}
-            <button type="submit" className="auth-submit" disabled={loading}>
-              {loading ? "SAVING..." : "CHANGE PASSWORD"}
-            </button>
-          </form>
-        )}
+        {/* Keyed by token: another link may be for another account, so it starts with an empty form. */}
+        {token && <ResetForm key={token} token={token} />}
         <div className="auth-footer" data-enter style={enterDelay(4)}>
           <Link to="/forgot-password" className="auth-link">
             Get a new link

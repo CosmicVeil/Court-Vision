@@ -27,8 +27,8 @@ reset_limiter = RateLimiter(*LOGIN_RATE_LIMIT)
 
 def _public_user(user):
     """The user as sent to the browser, with their fantasy scoring spelled out (label + weights) and
-    a Home order the frontend can use as it is (or None for automatic)."""
-    return {**user, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring')),
+    a Home order the frontend can use as it is (or None for automatic). Never the password hash."""
+    return {**{k: v for k, v in user.items() if k != 'password'}, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring')),
             'home_order': normalize_home_order(user.get('home_order'))}
 
 
@@ -55,7 +55,9 @@ def login():
     try:
         success, user, message = authenticate_user_from_json()
         if success:
-            token = create_token(user['id'])
+            token = create_token(user['id'], user['password'])
+            if not token:
+                return jsonify({'success': False, 'message': 'Your password was just changed. Log in again.'}), 401
             return jsonify({'success': True, 'user': _public_user(user), 'token': token, 'message': message}), 200
         return jsonify({'success': False, 'message': message}), 401
     except Exception as e:
@@ -72,7 +74,7 @@ def forgot_password():
     if not isinstance(email, str) or '@' not in email:
         return jsonify({'success': False, 'message': 'Valid email is required'}), 422
     if not can_send_email():
-        print('Forgot password error: RESEND_API_KEY is not set')
+        print('Forgot password error: RESEND_API_KEY is not set (EMAIL_TO_CONSOLE=true for local development)')
         return jsonify({'success': False, 'message': "Password reset isn't available right now"}), 503
     try:
         request_reset(email.strip())

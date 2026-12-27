@@ -83,18 +83,28 @@ def reset_password(token: str, password: str) -> bool:
     expired. One transaction: a failure part-way leaves the old password and the link working."""
     conn = get_db()
     try:
-        # DELETE ... RETURNING checks and uses up the link in one step, so two requests can't share it.
         row = conn.execute(
-            'DELETE FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW() RETURNING user_id',
+            'SELECT user_id FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW()',
             (_hash_token(token),)
         ).fetchone()
         if not row:
             return False
         user_id = row['user_id']
+        # Lock the account before touching its tokens, so resets (even with different links) take turns
+        # instead of deadlocking. NO KEY: new tokens referencing the account needn't wait.
+        conn.execute('SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE', (user_id,))
+        # Check again now that it's our turn: DELETE ... RETURNING tests and uses up the link in one step.
+        if not conn.execute(
+            'DELETE FROM password_reset_tokens WHERE token_hash = %s AND expires_at > NOW() RETURNING user_id',
+            (_hash_token(token),)
+        ).fetchone():
+            return False
         conn.execute('UPDATE users SET password = %s WHERE id = %s',
                      (generate_password_hash(password, method='pbkdf2:sha256'), user_id))
-        conn.execute('DELETE FROM password_reset_tokens WHERE user_id = %s', (user_id,))
-        conn.execute('DELETE FROM auth_tokens WHERE user_id = %s', (user_id,))
+        # Live tokens only: expired ones are useless, and the routine clean-ups that delete those could
+        # otherwise deadlock with this.
+        conn.execute('DELETE FROM password_reset_tokens WHERE user_id = %s AND expires_at > NOW()', (user_id,))
+        conn.execute('DELETE FROM auth_tokens WHERE user_id = %s AND expires_at > NOW()', (user_id,))
         conn.commit()
         return True
     finally:
