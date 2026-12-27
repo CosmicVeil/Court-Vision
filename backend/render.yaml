@@ -22,6 +22,9 @@ services:
         fromDatabase:
           name: court-vision-db
           property: connectionString
+      # Sends password reset emails. sync: false means the value is set in the Render dashboard, not here.
+      - key: RESEND_API_KEY
+        sync: false
       # Backup self-ping to keep the free service warm (see README keepalive section).
       # RENDER_EXTERNAL_URL is injected automatically; set KEEPALIVE_ENABLED=false to disable.
       - key: KEEPALIVE_ENABLED

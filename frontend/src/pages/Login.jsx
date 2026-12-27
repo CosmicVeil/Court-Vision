@@ -83,6 +83,14 @@ const Login = () => {
               disabled={loading}
             />
           </div>
+          <Link to="/forgot-password" state={{ from: redirectTo }} className="auth-link auth-forgot">
+            Forgot password?
+          </Link>
+          {location.state?.passwordReset && !error && (
+            <div className="auth-notice" role="status">
+              Password changed. Log in with your new one.
+            </div>
+          )}
           {error && (
             <div className="auth-error" role="alert">
               {error}

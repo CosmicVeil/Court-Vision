@@ -16,7 +16,7 @@ function Privacy() {
           accent="Cookies"
           lead="The short version: no ads, one analytics tool so we can see how the site is used, and we only keep what Court Vision needs to work."
         />
-        <p className="privacy-updated" data-enter style={enterDelay(1)}>Last updated: December 20, 2026</p>
+        <p className="privacy-updated" data-enter style={enterDelay(1)}>Last updated: December 27, 2026</p>
 
         <aside className="privacy-disclaimer" role="note" data-enter style={enterDelay(2)}>
           <p className="privacy-label">DISCLAIMER</p>
@@ -83,6 +83,11 @@ function Privacy() {
               When you sign in, we store a one-way hash of your sign-in token, not the token itself. It's deleted
               when you log out and expires after 24 hours either way.
             </p>
+            <p>
+              If you ask to reset your password, we store a one-way hash of the link we email you. The link expires
+              after 30 minutes, and using it deletes the hash and signs you out everywhere. The hash of an unused link
+              is deleted the next time someone asks for a reset.
+            </p>
           </section>
 
           <section className="privacy-card" aria-labelledby="privacy-third-parties-title" data-enter style={enterDelay(6)}>
@@ -100,6 +105,10 @@ function Privacy() {
               logs, such as your IP address and the time of each request.
             </p>
             <p>
+              Password reset emails are sent through Resend, which receives your email address and the message. We only
+              use it when someone asks to reset your password.
+            </p>
+            <p>
               NBA stats come from public sources. Our server fetches them, so your browser never contacts those
               sources directly.
             </p>
@@ -111,7 +120,7 @@ function Privacy() {
             <h2 id="privacy-data-use-title">What we'll never do</h2>
             <p>
               We don't sell your data or use it for advertising. Apart from the usage data Google Analytics collects
-              (section 01), we don't share it with anyone.
+              (section 01) and the reset emails Resend delivers (section 04), we don't share it with anyone.
             </p>
           </section>
 

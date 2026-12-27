@@ -24,6 +24,11 @@ GAME_PREDICTIONS_CACHE_FILE = "game_predictions_cache.json"
 
 DEFAULT_PORT = 5001
 TOKEN_EXPIRY_HOURS = 24
+PASSWORD_RESET_EXPIRY_MINUTES = 30
+
+# Where links in emails point (override with SITE_URL) and who emails come from (EMAIL_FROM).
+DEFAULT_SITE_URL = 'https://courtvision.works'
+DEFAULT_EMAIL_FROM = 'CourtVision <noreply@courtvision.works>'
 
 # Browser origins allowed to call /api/* (CORS). Override with a comma-separated CORS_ORIGINS,
 # e.g. to add a preview deploy's URL.
@@ -39,6 +44,9 @@ DEFAULT_CORS_ORIGINS = (
 # Rate limits per client IP: (max requests, window in seconds).
 LOGIN_RATE_LIMIT = (10, 5 * 60)
 SIGNUP_RATE_LIMIT = (5, 60 * 60)
+PASSWORD_RESET_RATE_LIMIT = (5, 60 * 60)
+# Reset emails per account.
+PASSWORD_RESET_EMAIL_LIMIT = (3, 60 * 60)
 
 
 def data_path(filename: str) -> Path:
@@ -65,6 +73,14 @@ def trusted_proxy_hops() -> int:
     except ValueError:
         print(f"Ignoring TRUSTED_PROXY_HOPS={raw!r} (not a whole number); using {default}")
         return default
+
+
+def site_url() -> str:
+    return (os.environ.get('SITE_URL', '').strip() or DEFAULT_SITE_URL).rstrip('/')
+
+
+def is_production() -> bool:
+    return os.environ.get('RENDER') in ('true', '1')
 
 
 def is_low_memory() -> bool:

@@ -9,6 +9,8 @@ const pages = {
   "Privacy.jsx": { css: "Privacy.css", prefix: "privacy-" },
   "Login.jsx": { css: "Auth.css", prefix: "auth-" },
   "SignUp.jsx": { css: "Auth.css", prefix: "auth-" },
+  "ForgotPassword.jsx": { css: "Auth.css", prefix: "auth-" },
+  "ResetPassword.jsx": { css: "Auth.css", prefix: "auth-" },
   "NotFound.jsx": { css: "NotFound.css", prefix: "notfound-" },
 };
 

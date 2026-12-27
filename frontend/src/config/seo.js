@@ -89,6 +89,8 @@ const PUBLIC_PAGES = {
 const PRIVATE_PAGES = {
   '/login': 'Log In',
   '/create-account': 'Create Account',
+  '/forgot-password': 'Forgot Password',
+  '/reset-password': 'Reset Password',
   '/profile': 'Your Profile',
   '/favourites': 'Your Favourite Players',
 };

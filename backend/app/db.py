@@ -54,6 +54,13 @@ def init_db(app=None):
                 expires_at TIMESTAMP NOT NULL
             )
         ''')
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at TIMESTAMP NOT NULL
+            )
+        ''')
         # Added after launch, so existing databases get it too. JSONB: {"preset": "espn"} or
         # {"preset": "custom", "weights": {...}}; NULL means the default (FanDuel).
         conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')

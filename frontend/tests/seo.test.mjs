@@ -39,7 +39,7 @@ test('team pages use the full team name and an upper-case canonical', () => {
 });
 
 test('account pages, single games, login-only charts and unknown URLs are noindex with no canonical', () => {
-  for (const path of ['/login', '/create-account', '/profile', '/favourites', '/games/0022400001',
+  for (const path of ['/login', '/create-account', '/forgot-password', '/reset-password', '/profile', '/favourites', '/games/0022400001',
     '/recommendations/PTS', '/no-such-page']) {
     const meta = getPageMeta(path);
     assert.equal(meta.noindex, true, path);
