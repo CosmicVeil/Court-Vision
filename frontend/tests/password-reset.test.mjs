@@ -53,6 +53,21 @@ test('asking for a link sends the email and never says whether the account exist
   assert.match(ui.role('status')[0].textContent, /^If a@example\.test has an account/);
 });
 
+test('asking again keeps the last answer up while it waits, and the button text in place', async t => {
+  const ui = await open(t, ForgotPassword, '/forgot-password');
+  await ui.type(ui.byId('email'), 'a@example.test');
+  await ui.submit();
+  await ui.requests[0].reply({ success: true });
+  const before = ui.role('status')[0];
+  await ui.submit();
+  assert.ok(ui.role('status')[0] === before, 'still up');
+  const labels = ui.container.all(el => el.tagName === 'BUTTON')[0].children;
+  assert.deepEqual(labels.map(label => [label.textContent, label.attrs['aria-hidden']]),
+    [['SEND RESET LINK', 'true'], ['SENDING...', 'false']]);
+  await ui.requests[1].reply({ success: true });
+  assert.ok(ui.role('status')[0] !== before, 'announced again');
+});
+
 test('a failed request shows the reason and no confirmation', async t => {
   const ui = await open(t, ForgotPassword, '/forgot-password');
   await ui.type(ui.byId('email'), 'a@example.test');

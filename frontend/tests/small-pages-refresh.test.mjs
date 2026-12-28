@@ -57,7 +57,7 @@ test("Login and Create Account share one form stylesheet", () => {
     const source = readSource(file);
     assert.match(source, /import "\.\/Auth\.css"/, file);
     assert.match(source, /className="auth-field"/, file);
-    assert.match(source, /className="auth-error" role="alert"/, file);
+    assert.match(source, /<AuthMessage tone="error"/, file);
   }
   for (const old of ["Login.css", "SignUp.css"]) {
     assert.ok(!existsSync(new URL(`../src/pages/${old}`, import.meta.url)), `${old} was merged into Auth.css`);

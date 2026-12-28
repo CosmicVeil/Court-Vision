@@ -125,12 +125,23 @@
   text-align: center;
 }
 
+/* A message opens over the form's gap plus its own height, so nothing below it jumps. */
+.auth-message {
+  display: grid;
+  animation: message-open var(--duration-base) var(--ease-brand);
+}
+
+.auth-message-clip { min-height: 0; overflow: hidden; }
+.auth-message-clip > * { animation: message-text var(--duration-slow) var(--ease-brand); }
+
 .auth-forgot {
   align-self: flex-end;
   font-size: var(--text-sm);
 }
 
 .auth-submit {
+  display: grid;
+  place-items: center;
   margin-top: calc(var(--space) * 2);
   padding: calc(var(--space) * 3) calc(var(--space) * 6);
   background: var(--accent-fill);
@@ -144,17 +155,23 @@
   text-transform: none;
   cursor: pointer;
   box-shadow: var(--shadow);
-  transition: transform var(--duration-base) var(--ease-brand), box-shadow var(--duration-base) var(--ease-brand);
+  transition: transform var(--duration-base) var(--ease-brand), box-shadow var(--duration-base) var(--ease-brand),
+    opacity var(--duration-base) var(--ease-brand);
 }
 
-.auth-submit:hover:not(:disabled) {
+/* See AuthSubmit.jsx: nothing about the button changes until a request has taken 300ms. */
+.auth-submit > span { grid-area: 1 / 1; transition: opacity var(--duration-base) var(--ease-brand); }
+.auth-submit-busy, .auth-submit:disabled .auth-submit-label { opacity: 0; }
+.auth-submit:disabled .auth-submit-busy { opacity: 1; }
+.auth-submit:disabled, .auth-submit:disabled > span { transition-delay: 0.3s; }
+
+.auth-submit:hover {
   transform: translateY(-2px);
   box-shadow: var(--shadow);
 }
 
 .auth-submit:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .auth-footer {
@@ -191,7 +208,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .auth-submit:hover:not(:disabled) { transform: none; }
+  .auth-submit:hover { transform: none; }
+  .auth-message, .auth-message-clip > * { animation: none; }
 }
 
 .auth-field input:autofill,
