@@ -28,6 +28,17 @@ MIN_AVERAGE_MINUTES = 15.0
 DEFAULT_PICKS = 5
 MAX_PICKS = 20
 
+# Player-minutes in a regulation game: 5 on the court x 48 minutes.
+TEAM_MINUTES = 240.0
+# balance_teams() keeps a team's players until their minutes reach this, a little over TEAM_MINUTES
+# so the last men in the rotation stay listed. Measured on 258 played games (Nov 14 - Dec 26, 2026):
+# 10.8 players kept per team (10.8 really play), including 98% of those who then played 15+ minutes.
+ROTATION_MINUTES = 260.0
+# How far stats follow a cut in minutes: 1 = in proportion, 0 = not at all. The model predicts
+# medians, which for points sit below the mean, so a proportional cut lands about 4 points per
+# team too low and no cut about 6 too high (same 258 games).
+STAT_CUT_EXPONENT = 0.5
+
 # Fields kept for a player's later games on a card: enough for one compact line each.
 LATER_GAME_FIELDS = ("game_id", "game_date", "tipoff", "team", "opponent", "is_home", "opponent_logo", "injury",
                      "predicted_pts", "predicted_reb", "predicted_ast", "predicted_minutes")
@@ -239,6 +250,50 @@ def drop_out_players(rows: List[Dict], report: Optional[Dict] = None) -> List[Di
             continue
         kept.append(row)
     return kept
+
+
+def balance_teams(rows: List[Dict]) -> List[Dict]:
+    """Make each team's projected minutes add up to a real game (TEAM_MINUTES) at most.
+
+    The model predicts each player on his own, as if he will play. About 1 in 6 listed players
+    then sits, so the raw lines add up to some 280 minutes and 124 points a team. Per team and game:
+    1. keep the players with the most projected minutes until they reach ROTATION_MINUTES;
+    2. take the minutes still over TEAM_MINUTES from the players kept, mostly from the middle of
+       the rotation: the weight m * (1 - m / 48) spares a starter who is on the court anyway;
+    3. shrink their other stats by the same ratio ** STAT_CUT_EXPONENT.
+
+    Run it after drop_out_players(), on whole teams: when a starter is ruled out late, the next man
+    on the bench comes back in. Teams already under TEAM_MINUTES are left alone, never scaled up.
+    frontend/scripts/prerender.mjs balanceTeams() mirrors this; keep the two in step.
+    """
+    teams: Dict = {}
+    for index, row in enumerate(rows):
+        teams.setdefault((row.get("game_id"), row.get("team")), []).append(index)
+    balanced = {}
+    for indexes in teams.values():
+        kept, total = [], 0.0
+        # Stable sort: players level on minutes keep their order.
+        for index in sorted(indexes, key=lambda i: -(rows[i].get("predicted_minutes") or 0.0)):
+            if total >= ROTATION_MINUTES:
+                break
+            kept.append(index)
+            total += rows[index].get("predicted_minutes") or 0.0
+        excess = max(total - TEAM_MINUTES, 0.0)
+        minutes_of = {index: rows[index].get("predicted_minutes") or 0.0 for index in kept}
+        weights = {index: max(m * (1 - m / 48), 0.0) for index, m in minutes_of.items()}
+        weight_total = sum(weights.values())
+        for index in kept:
+            row = dict(rows[index])
+            if excess and weights[index]:
+                minutes = minutes_of[index]
+                ratio = max(1 - excess * weights[index] / weight_total / minutes, 0.0)
+                row["predicted_minutes"] = round(minutes * ratio, 1)
+                for stat in TARGET_COLUMNS:
+                    value = row.get(f"predicted_{stat}")
+                    if stat != "minutes" and value is not None:
+                        row[f"predicted_{stat}"] = round(value * ratio ** STAT_CUT_EXPONENT, 1)
+            balanced[index] = row
+    return [balanced[index] for index in sorted(balanced)]
 
 
 def filter_rows(rows: List[Dict], search: str = "", team: str = "", game_id: str = "", day: str = "") -> List[Dict]:

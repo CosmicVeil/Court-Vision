@@ -102,6 +102,50 @@ const isOut = injury => {
   return ['out', 'suspension'].includes(status) || ['out', 'susp'].includes(abbr);
 };
 
+// balance_teams(): each team's projected minutes add up to a real game (240) at most. Players past
+// the first 260 minutes are left out, the rest of the excess comes mostly from mid-rotation players,
+// and their stats shrink by the square root of the cut. The reasons are in the Python docstring.
+const TEAM_MINUTES = 240;
+const ROTATION_MINUTES = 260;
+const STAT_CUT_EXPONENT = 0.5;
+const CUT_STATS = ['pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fg3m'].map(stat => `predicted_${stat}`);
+const oneDecimal = value => Number(value.toFixed(1));
+
+export function balanceTeams(rows) {
+  const minutesOf = row => row.predicted_minutes || 0;
+  const teams = new Map();
+  for (const row of rows) {
+    const key = `${row.game_id}|${row.team}`;
+    if (!teams.has(key)) teams.set(key, []);
+    teams.get(key).push(row);
+  }
+  const balanced = new Map();
+  for (const team of teams.values()) {
+    const kept = [];
+    let total = 0;
+    for (const row of [...team].sort((a, b) => minutesOf(b) - minutesOf(a))) {
+      if (total >= ROTATION_MINUTES) break;
+      kept.push(row);
+      total += minutesOf(row);
+    }
+    const excess = Math.max(total - TEAM_MINUTES, 0);
+    const weightOf = row => Math.max(minutesOf(row) * (1 - minutesOf(row) / 48), 0);
+    const weightTotal = kept.reduce((sum, row) => sum + weightOf(row), 0);
+    for (const row of kept) {
+      const next = { ...row };
+      if (excess && weightOf(row)) {
+        const ratio = Math.max(1 - (excess * weightOf(row)) / weightTotal / row.predicted_minutes, 0);
+        next.predicted_minutes = oneDecimal(row.predicted_minutes * ratio);
+        for (const key of CUT_STATS) {
+          if (Number.isFinite(row[key])) next[key] = oneDecimal(row[key] * ratio ** STAT_CUT_EXPONENT);
+        }
+      }
+      balanced.set(row, next);
+    }
+  }
+  return rows.filter(row => balanced.has(row)).map(row => balanced.get(row));
+}
+
 // group_by_player(): one row per player, his nearest game (rows ordered by date, then tip-off).
 function groupByPlayer(rows) {
   const sorted = [...rows].sort((a, b) => (
@@ -126,7 +170,8 @@ const byPredictedPtsDesc = rows => {
 // get_game_predictions() then caps anonymous users at PUBLIC_PREVIEW_LIMIT. `day` narrows to one
 // day, as ?date= does.
 export function publicGamePredictions(slate, day = '') {
-  const rows = slate.players.filter(row => !isOut(row.injury) && (!day || row.game_date === day));
+  const rows = balanceTeams(slate.players.filter(row => !isOut(row.injury)))
+    .filter(row => !day || row.game_date === day);
   return byPredictedPtsDesc(groupByPlayer(rows)).slice(0, PUBLIC_PREVIEW_LIMIT);
 }
 
