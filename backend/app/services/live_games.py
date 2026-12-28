@@ -117,6 +117,8 @@ BOXSCORE_WORKERS = 8
 _ET = ZoneInfo("America/New_York")
 _WEEK_BOX_CACHE: Dict[str, Dict] = {}
 _WEEK_DAY_CACHE: Dict[str, Dict] = {}
+# The last complete answer of get_weekly_top_pra(), served again if ESPN fails later that week.
+_last_weekly: Dict[str, Any] = {"result": None}
 _team_lock = threading.Lock()
 # The last slate get_todays_games() built, served again if ESPN's scoreboard fails.
 _last_today: Dict[str, Any] = {"date": None, "games": [], "updated_at": None}
@@ -1127,7 +1129,7 @@ def _weekly_events(day, today):
         return cached["events"]
     data = _get(_SCOREBOARD, params={"dates": date_key})
     if data is None:
-        return []
+        raise GamesUnavailable(f"ESPN's scoreboard failed for {date_key}")
     events = [event for event in data.get("events", []) if _is_started(event)]
     if day < today and all(event.get("status", {}).get("type", {}).get("state") != "in" for event in events):
         _WEEK_DAY_CACHE[date_key] = {"events": events}
@@ -1162,7 +1164,12 @@ def _game_boxscore(game: Dict, is_live: bool, live_ttl: float = LIVE_BOX_TTL):
 
 
 def get_weekly_top_pra(now=None) -> Dict:
-    """Return this Eastern calendar week's best single-game PRA performance."""
+    """Return this Eastern calendar week's best single-game PRA performance.
+
+    A missing day could hold the real best, so if ESPN fails this repeats the last complete answer
+    from the same week with "stale": True, or raises GamesUnavailable if there is none. A None
+    player always means nobody has played this week.
+    """
     if now is None:
         eastern_now = datetime.now(_ET)
     elif now.tzinfo is None:
@@ -1177,10 +1184,13 @@ def get_weekly_top_pra(now=None) -> Dict:
     }
     events = {}
     day = week_start
-    while day <= min(eastern_now.date(), week_end):
-        for event in _weekly_events(day, eastern_now.date()):
-            events[str(event.get("id", ""))] = (event, day)
-        day += timedelta(days=1)
+    try:
+        while day <= min(eastern_now.date(), week_end):
+            for event in _weekly_events(day, eastern_now.date()):
+                events[str(event.get("id", ""))] = (event, day)
+            day += timedelta(days=1)
+    except GamesUnavailable:
+        return _last_weekly_or_raise(result["week_start"])
 
     candidates = []
     for event, game_day in events.values():
@@ -1218,7 +1228,18 @@ def get_weekly_top_pra(now=None) -> Dict:
             candidates,
             key=lambda item: (-item[0]["pra"], item[1], item[0]["name"].casefold()),
         )[0]
+    elif any(event["status"]["type"].get("state") == "post" for event, _ in events.values()):
+        # A finished game always has a box score, so none at all means they failed to load.
+        return _last_weekly_or_raise(result["week_start"])
+    _last_weekly["result"] = result
     return result
+
+
+def _last_weekly_or_raise(week_start: str) -> Dict:
+    last = _last_weekly["result"]
+    if not last or last["week_start"] != week_start:
+        raise GamesUnavailable("ESPN failed and no best line is saved for this week")
+    return {**last, "stale": True}
 
 
 # ---------------------------------------------------------------------------

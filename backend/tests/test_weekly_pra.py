@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import app.services.live_games as live_games
@@ -28,6 +28,7 @@ class WeeklyPraTests(unittest.TestCase):
         live_games._cache.clear()
         live_games._WEEK_BOX_CACHE.clear()
         live_games._WEEK_DAY_CACHE.clear()
+        self.enterContext(patch.object(live_games, "_last_weekly", {"result": None}))
         self.now = datetime(2026, 10, 8, 12, tzinfo=live_games._ET)
 
     def test_week_boundaries_rollover_and_dst(self):
@@ -111,6 +112,29 @@ class WeeklyPraTests(unittest.TestCase):
         result = self.run_with({"20261005": [bad], "20261006": [good]},
                                {"bad": RuntimeError("boom"), "good": {"home": [player("Good", 9, 8, 7)], "away": []}})
         self.assertEqual(result["player"]["name"], "Good")
+
+    def test_espn_outage_repeats_this_weeks_last_answer_or_raises(self):
+        def down():
+            with patch.object(live_games, "_get", return_value=None):
+                return live_games.get_weekly_top_pra(self.now)
+
+        with self.assertRaises(live_games.GamesUnavailable):
+            down()
+
+        good = self.run_with({"20261007": [event("g", "2026-10-08T00:00Z", "in", False)]},
+                             {"g": {"home": [player("Good", 9, 8, 7)], "away": []}})
+        self.assertNotIn("stale", good)
+        live_games._WEEK_DAY_CACHE.clear()
+        self.assertEqual(down(), {**good, "stale": True})
+
+        # Last week's best is not this week's.
+        self.now += timedelta(days=7)
+        with self.assertRaises(live_games.GamesUnavailable):
+            down()
+
+    def test_finished_games_without_any_box_score_are_an_outage(self):
+        with self.assertRaises(live_games.GamesUnavailable):
+            self.run_with({"20261005": [event("g", "2026-10-06T00:00Z")]}, {})
 
     def test_final_cached_and_live_expires(self):
         final = event("final", "2026-10-06T00:00Z")

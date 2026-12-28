@@ -120,12 +120,15 @@ test('with no match the row itself becomes the profile', async t => {
   assert.equal(player.current_stats.ppg, 24);
 });
 
-test('a failed name search keeps the row as the profile, and with no row finds nothing', async t => {
+test('a failed name search keeps the row as the profile, and with no row is an outage', async t => {
   t.mock.method(globalThis, 'fetch', async () => jsonResponse(500, {}));
   const player = await fetchPlayerPage({ playerId: '2544', hint: { id: 2544, name: 'Test Player', pts: 24 } });
   assert.equal(player.name, 'Test Player');
   assert.equal(player.current_stats.ppg, 24);
-  assert.equal(await fetchPlayerPage({ name: 'Test Player', hint: null }), null);
+  assert.equal(player.incomplete, true, 'marked as only the row');
+  // Nobody can say the player does not exist when the search itself failed.
+  await assert.rejects(fetchPlayerPage({ name: 'Test Player', hint: null }));
+  await assert.rejects(fetchPlayerPage({ playerId: '2544', hint: null }));
 });
 
 // The rows each linking page actually hands over, with their stats under that page's own names.
@@ -198,6 +201,17 @@ test('aborting rethrows instead of falling back', async t => {
   await assert.rejects(fetchPlayerPage({ playerId: '2544', hint: { name: 'Test Player' } }), { name: 'AbortError' });
   assert.equal(fetchMock.mock.calls.length, 1, 'no name search after an abort');
   await assert.rejects(fetchPlayerPage({ name: 'Test Player', hint: { name: 'Test Player' } }), { name: 'AbortError' });
+});
+
+test('an outage never reads as "Player not found", and can be retried', () => {
+  const failed = renderContent({ status: 'error', player: null, onRetry: () => {} });
+  assert.match(failed, /Couldn&#x27;t load this player/);
+  assert.match(failed, /TRY AGAIN/);
+  assert.doesNotMatch(failed, /not found/i);
+  assert.match(renderContent({ status: 'missing', player: null }), /Player not found/);
+
+  assert.match(renderContent({ status: 'ready', player: { ...fullPlayer, incomplete: true }, onRetry: () => {} }), /class="stale-notice" data-open=""/);
+  assert.doesNotMatch(renderContent({ status: 'ready', player: fullPlayer, onRetry: () => {} }), /data-open/);
 });
 
 // ---------- routes and metadata ----------

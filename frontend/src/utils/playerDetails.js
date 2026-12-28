@@ -57,25 +57,37 @@ export async function fetchPlayerDetails(player, signal) {
 }
 
 // The player page's profile: by NBA id first, then by name (the route's name, or the row the
-// linking page handed over as `hint`). Resolves to null when nothing can be found; an abort rejects.
+// linking page handed over as `hint`). Resolves to null when nothing can be found. When a request
+// failed we can't say that: the row alone comes back marked `incomplete`, and without one it rejects,
+// as an abort does.
 export async function fetchPlayerPage({ playerId, name, hint }, signal) {
+  let outage = null;
   if (/^\d+$/.test(playerId ?? '')) {
     try {
       const response = await fetch(buildApiUrl(`players/${playerId}`), { signal });
       if (response.ok) return await response.json();
+      // 404 and 400 are answers: no such player.
+      if (response.status !== 404 && response.status !== 400) outage = new Error(`Player failed with ${response.status}`);
     } catch (error) {
       if (error.name === 'AbortError') throw error;
+      outage = error;
     }
   }
   const searchName = name || hint?.name;
-  if (!searchName) return null;
+  if (!searchName) {
+    if (outage) throw outage;
+    return null;
+  }
   const row = { ...normalizePlayerRow(hint), name: searchName };
   try {
     const player = await fetchPlayerDetails(row, signal);
     // Without a row, an unmatched search only echoes the name back: that is "not found".
-    return hint || player.id != null ? player : null;
+    if (hint || player.id != null) return player;
+    if (outage) throw outage;
+    return null;
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    return hint ? buildPlayerFallback(row) : null;
+    if (!hint) throw error;
+    return { ...buildPlayerFallback(row), incomplete: true };
   }
 }

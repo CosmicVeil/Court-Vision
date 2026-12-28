@@ -82,7 +82,7 @@ test("Privacy page documents localStorage keys and distinguishes logout from cle
   assert.match(page, /only there if you favourited players before we moved favourites to accounts/);
   assert.ok(page.includes("<code>nba_favorites_declined</code>") && favorites.includes("'nba_favorites_declined'"));
   assert.doesNotMatch(page, /Your favourites[^<]*live only in your browser/);
-  assert.match(page, /Logging out removes <code>authToken<\/code> and <code>user<\/code>/);
+  assert.match(page, /Logging out removes <code>authToken<\/code>, <code>user<\/code> and <code>courtvision-last-answers<\/code>/);
   assert.match(page, /clear this\s+site's data in your browser settings/);
 });
 

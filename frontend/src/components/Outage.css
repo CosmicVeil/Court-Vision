@@ -1,0 +1,85 @@
+/* Failed or out-of-date content (Outage.jsx). */
+.outage {
+  max-width: 650px;
+  margin: 0 auto;
+  padding: 50px 30px;
+  background: var(--surface);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-xl, 20px);
+  box-shadow: var(--shadow);
+  text-align: center;
+  animation: rise var(--duration-slow) var(--ease-brand);
+}
+
+.outage-title {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-family: var(--font-heading, 'Inter', sans-serif);
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: none;
+}
+
+.outage p {
+  margin: 0;
+  color: var(--color-stone, var(--text-secondary));
+  font-size: 14px;
+}
+
+.outage-retry { gap: 8px; transition: opacity var(--duration-base) var(--ease-brand); }
+.outage .outage-retry { margin-top: 1.5rem; }
+.outage-retry[aria-busy="true"] { opacity: .7; }
+.outage-retry-icon { display: inline-block; }
+.outage-retry-icon[data-spinning] { animation: spin-once .8s linear infinite; }
+
+/* Opens over its own height, so the content below slides instead of jumping. */
+.stale-notice {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--duration-slow) var(--ease-brand), opacity var(--duration-slow) var(--ease-brand);
+}
+
+.stale-notice[data-open] { grid-template-rows: 1fr; opacity: 1; }
+.stale-notice-clip { min-height: 0; overflow: hidden; }
+
+.stale-notice-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-width: 760px;
+  margin: 0 auto 24px;
+  padding: 12px 18px;
+  background: color-mix(in srgb, var(--color-ember-orange) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-ember-orange) 35%, transparent);
+  border-radius: var(--radius-md, 10px);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.stale-notice-box p { margin: 0; }
+
+.stale-notice-retry {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-ember-orange);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stale-notice-retry:focus-visible { outline: 2px solid var(--color-ember-orange); outline-offset: -2px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .outage, .outage-retry-icon[data-spinning] { animation: none; }
+  .stale-notice { transition: none; }
+}

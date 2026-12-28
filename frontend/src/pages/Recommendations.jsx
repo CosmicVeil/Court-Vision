@@ -2,61 +2,18 @@ import ContentSkeleton from '../components/ContentSkeleton';
 import LockIcon from '../components/LockIcon';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { OutageError, StaleNotice } from '../components/Outage';
 import PlayerHeadshot from '../components/PlayerHeadshot';
 import PredictionModeToggle from '../components/PredictionModeToggle';
 import TiltCard from '../components/TiltCard';
 import { buildApiUrl } from '../config/api';
-import { expireSession, getAuthToken } from '../utils/auth';
+import { expireSession, getAuthToken, isCurrentSession } from '../utils/auth';
 import { FPTS_TITLE, getFantasyComparison } from '../utils/fantasy';
+import { formatSavedAt, getSavedAnswer, saveAnswer } from '../utils/lastAnswer';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
 import { formatSoFarLine } from '../utils/seasonSoFar';
 import './Recommendations.css';
-
-const FALLBACK_PLAYERS = {
-  PPG: {
-    PLAYER_NAME: "Bez Mbeng",
-    TEAM: "UTA",
-    POSITION: "SG",
-    PPG_LAST: 8.1,
-    PREDICTED_PPG: 10.6,
-    PPG_IMPROVEMENT: 31.0,
-    APG_LAST: 4.1,
-    PREDICTED_APG: 4.3,
-    APG_IMPROVEMENT: 5.3,
-    RPG_LAST: 3.8,
-    PREDICTED_RPG: 4.9,
-    RPG_IMPROVEMENT: 30.1
-  },
-  APG: {
-    PLAYER_NAME: "Stephen Curry",
-    TEAM: "GSW",
-    POSITION: "PG",
-    PPG_LAST: 26.6,
-    PREDICTED_PPG: 28.9,
-    PPG_IMPROVEMENT: 8.7,
-    APG_LAST: 4.7,
-    PREDICTED_APG: 5.6,
-    APG_IMPROVEMENT: 18.2,
-    RPG_LAST: 3.6,
-    PREDICTED_RPG: 4.6,
-    RPG_IMPROVEMENT: 28.6
-  },
-  RPG: {
-    PLAYER_NAME: "Kadary Richmond",
-    TEAM: "WAS",
-    POSITION: "SG",
-    PPG_LAST: 8.3,
-    PREDICTED_PPG: 10.1,
-    PPG_IMPROVEMENT: 22.2,
-    APG_LAST: 2.7,
-    PREDICTED_APG: 3.2,
-    APG_IMPROVEMENT: 16.8,
-    RPG_LAST: 3.3,
-    PREDICTED_RPG: 5.3,
-    RPG_IMPROVEMENT: 59.8
-  }
-};
 
 // Spotlight categories: the API stat key, its display name and the card's role tag.
 const SPOTLIGHTS = [
@@ -67,53 +24,60 @@ const SPOTLIGHTS = [
 ];
 
 const Recommendations = () => {
+  // { stat: its top player, or null when the list is empty }
   const [topPerformers, setTopPerformers] = useState({});
   const [spotlightLoading, setSpotlightLoading] = useState(true);
   // Recommendations need a free account; set when the API answers 401 (signed out or expired).
   const [needsAuth, setNeedsAuth] = useState(false);
+  // null when everything loaded, else { savedAt }: when the older players shown are from, if any are.
+  const [outage, setOutage] = useState(null);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    const fetchTop = async stat => {
+      try {
+        const res = await fetch(buildApiUrl(`recommendations/${stat}`), { signal: controller.signal });
+        if (res.status === 401) return { stat, unauthorized: true };
+        if (!res.ok) throw new Error(`Recommendations for ${stat} failed with ${res.status}`);
+        const data = await res.json();
+        if (!Array.isArray(data)) throw new Error('Unexpected recommendations response');
+        return { stat, player: data[0] ?? null };
+      } catch (err) {
+        if (!controller.signal.aborted) console.error('Error fetching spotlights', err);
+        return { stat, failed: true };
+      }
+    };
     const fetchSpotlights = async () => {
       const token = getAuthToken();
-      try {
-        setSpotlightLoading(true);
-        const stats = ['PPG', 'APG', 'RPG', 'PRA', 'FANTASY'];
-        const results = await Promise.all(
-          stats.map(async (s) => {
-            const res = await fetch(buildApiUrl(`recommendations/${s}`), { signal: controller.signal });
-            if (res.status === 401) {
-              return { stat: s, player: null, unauthorized: true };
-            }
-            if (res.ok) {
-              const data = await res.json();
-              if (data && data.length > 0) {
-                return { stat: s, player: data[0] };
-              }
-            }
-            return { stat: s, player: null };
-          })
-        );
-        if (controller.signal.aborted) return;
-        if (results.some(r => r.unauthorized)) {
-          expireSession(token);
-          setNeedsAuth(true);
-          return;
-        }
-        const mapping = {};
-        results.forEach(r => {
-          mapping[r.stat] = r.player;
-        });
-        setTopPerformers(mapping);
-      } catch (err) {
-        if (!controller.signal.aborted) console.error("Error fetching spotlights", err);
-      } finally {
-        if (!controller.signal.aborted) setSpotlightLoading(false);
+      const results = await Promise.all(SPOTLIGHTS.map(({ stat }) => fetchTop(stat)));
+      if (controller.signal.aborted) return;
+      setSpotlightLoading(false);
+      setRetrying(false);
+      if (results.some(r => r.unauthorized)) {
+        expireSession(token);
+        setNeedsAuth(true);
+        return;
       }
+      const loaded = Object.fromEntries(results.filter(r => !r.failed).map(r => [r.stat, r.player]));
+      if (!results.some(r => r.failed)) {
+        if (isCurrentSession(token)) saveAnswer('recommendations', loaded);
+        setTopPerformers(loaded);
+        setOutage(null);
+        return;
+      }
+      // Only real predictions fill the gaps: the last ones this account loaded here.
+      const saved = getSavedAnswer('recommendations');
+      setTopPerformers({ ...saved?.data, ...loaded });
+      setOutage({ savedAt: saved?.savedAt ?? null });
     };
     fetchSpotlights();
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
+
+  const retry = () => { setRetrying(true); setAttempt(count => count + 1); };
+  const spotlights = SPOTLIGHTS.filter(({ stat }) => topPerformers[stat]);
 
   const insights = [
     {
@@ -206,12 +170,22 @@ const Recommendations = () => {
                   </Link>
                 </div>
               </div>
+            ) : spotlights.length === 0 ? (
+              outage ? (
+                <OutageError as="h3" title="Couldn't load recommendations" busy={retrying} onRetry={retry}>
+                  Our predictions aren't answering right now.
+                </OutageError>
+              ) : <p className="section-description">No recommendations available yet.</p>
             ) : (
+              <>
+              <StaleNotice open={Boolean(outage)} busy={retrying} onRetry={retry}>
+                {outage?.savedAt
+                  ? `Couldn't load the latest predictions. These are from ${formatSavedAt(outage.savedAt)} and may be out of date.`
+                  : "Some of the predictions couldn't be loaded."}
+              </StaleNotice>
               <div className="spotlight-grid">
-                {SPOTLIGHTS.map(({ stat: s, name, role }, index) => {
-                  // Fantasy points have no built-in fallback player, so that card waits for real data.
-                  const player = topPerformers[s] || FALLBACK_PLAYERS[s];
-                  if (!player) return null;
+                {spotlights.map(({ stat: s, name, role }, index) => {
+                  const player = topPerformers[s];
                   const improvement = player[`${s}_IMPROVEMENT`] || 0;
                   const fantasy = getFantasyComparison(player);
                   // The spotlight hands over name, team and position only, so the player page is found by name.
@@ -224,10 +198,7 @@ const Recommendations = () => {
                         <span className="spotlight-role-tag">{role}</span>
                       </div>
                       <div className="rec-who">
-                        {/* The built-in fallback players have no ID, so they get no photo slot. */}
-                        {player.PLAYER_ID !== undefined && (
-                          <PlayerHeadshot playerId={player.PLAYER_ID} name={player.PLAYER_NAME} className="rec-photo" />
-                        )}
+                        <PlayerHeadshot playerId={player.PLAYER_ID} name={player.PLAYER_NAME} className="rec-photo" />
                         <div className="rec-who-text">
                           <h3 className="spotlight-player-name">
                             <Link to={playerPath(pagePlayer)} state={{ player: pagePlayer }} className="card-open">
@@ -285,6 +256,7 @@ const Recommendations = () => {
                   );
                 })}
               </div>
+              </>
             )}
           </div>
 

@@ -88,9 +88,9 @@ test("recommendation cards show fantasy points: last season -> projected, and th
 });
 
 test("recommendations include the biggest predicted fantasy points jump", () => {
-  assert.match(radar, /const stats = \['PPG', 'APG', 'RPG', 'PRA', 'FANTASY'\]/, "the radar fetches the FANTASY category");
   assert.match(radar, /\{ stat: 'FANTASY', name: 'FPTS', role: 'Fantasy Riser' \}/, "a fourth spotlight card");
-  assert.match(radar, /if \(!player\) return null;/, "no fallback player for fantasy, so the card waits for data");
+  assert.match(radar, /SPOTLIGHTS\.map\(\(\{ stat \}\) => fetchTop\(stat\)\)/, "every card's category is fetched");
+  assert.doesNotMatch(radar, /FALLBACK/, "no built-in players");
   assert.match(radar, /link: '\/recommendations\/FANTASY'/, "an insight card links to the full list");
   assert.match(chart, /case 'FANTASY':[\s\S]*?title: "Fantasy Risers"/);
   assert.match(chart, /const statLabel = stat === 'FANTASY' \? 'FPTS' : stat;/);

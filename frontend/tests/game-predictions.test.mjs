@@ -200,5 +200,5 @@ test("pages show every predicted day and lead with the nearest", () => {
   assert.match(readSource("NextGamePreview.jsx"), /date: 'next'/);
   const picks = readSource("GameRecommendations.jsx");
   assert.match(picks, /items=\{getDayTabs\(data\.slate_dates\)\}/);
-  assert.match(picks, /\}, \[day\]\);/);
+  assert.match(picks, /\}, \[day, attempt\]\);/);
 });

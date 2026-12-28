@@ -5,7 +5,7 @@ import { buildApiUrl } from '../config/api';
 import { GameMatchup } from '../components/GameBoxScore';
 import { LIVE_GAMES_REFRESH_MS, STATUS_LIVE, getGameDetailPath } from '../utils/liveGames';
 import { buildPastGamesEndpoint, buildUpcomingGamesEndpoint, normalizeUpcomingGamesPage, UPCOMING_GAMES_PAGE_SIZE } from '../utils/upcomingGamesPagination';
-import { GamesError, StaleGamesNotice } from '../components/GamesOutage';
+import { OutageError, StaleNotice } from '../components/Outage';
 import HeroOrbit from '../components/HeroOrbit';
 import LiveTicker from '../components/LiveTicker';
 import Pagination from '../components/Pagination';
@@ -207,11 +207,15 @@ export default function LiveGames() {
       ]} />
     {!loading && tab === 'today' && <LiveTicker games={displayToday} />}
     <div className="lg-content" id="lg-panel" role="tabpanel" aria-labelledby={`lg-tab-${tab}`}>
-      {tab === 'today' && <StaleGamesNotice open={todayLoaded && todayStale} />}
+      {tab === 'today' && (
+        <StaleNotice open={todayLoaded && todayStale}>
+          Couldn't refresh today's games, so these may be out of date. Trying again every 30 seconds.
+        </StaleNotice>
+      )}
       {panelLoading ? (
         <ContentSkeleton variant="games" count={6} label={TAB_TEXT[tab].loading} />
       ) : panelFailed ? (
-        <GamesError key={tab} title={TAB_TEXT[tab].error} busy={retrying} onRetry={retry}>{TAB_TEXT[tab].errorHint}</GamesError>
+        <OutageError key={tab} title={TAB_TEXT[tab].error} busy={retrying} onRetry={retry}>{TAB_TEXT[tab].errorHint}</OutageError>
       ) : games.length === 0 ? (
         <div className="no-games">
           {tab === 'today' && <div className="trend-empty-radar" data-defer style={{ margin: '0 auto 1.5rem' }}><div className="trend-empty-dot" /></div>}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { OutageError, StaleNotice } from '../components/Outage';
 import PlayerProfile from '../components/PlayerProfile';
 import { buildPlayerFallback, fetchPlayerPage, normalizePlayerRow } from '../utils/playerDetails';
 import { readPlayerTab, withPlayerTab } from '../utils/playerPage';
@@ -7,7 +8,7 @@ import './Stats.css';
 import './PlayerPage.css';
 
 // What the page shows for each load state. Exported so tests can render it without effects.
-export function PlayerPageContent({ status, player, tab, onTabChange, returnTo, onBack }) {
+export function PlayerPageContent({ status, player, tab, onTabChange, returnTo, onBack, retrying = false, onRetry }) {
   return (
     <div className="pp-page">
       <div className="pp-shell">
@@ -18,12 +19,21 @@ export function PlayerPageContent({ status, player, tab, onTabChange, returnTo, 
           )}
         </div>
         {player ? (
-          <PlayerProfile player={player} loading={status === 'loading'} tab={tab} onTabChange={onTabChange} returnTo={returnTo} />
+          <>
+            <StaleNotice open={Boolean(player.incomplete)} busy={retrying} onRetry={onRetry}>
+              Couldn't load the full profile. These are the numbers from the page you came from.
+            </StaleNotice>
+            <PlayerProfile player={player} loading={status === 'loading'} tab={tab} onTabChange={onTabChange} returnTo={returnTo} />
+          </>
         ) : status === 'loading' ? (
           <div className="pp-empty" role="status">
             <div className="search-spinner" />
             <p>Loading player…</p>
           </div>
+        ) : status === 'error' ? (
+          <OutageError as="h1" title="Couldn't load this player" busy={retrying} onRetry={onRetry}>
+            Our player data isn't answering right now.
+          </OutageError>
         ) : (
           <div className="pp-empty">
             <h1 className="pp-empty-title">Player not found</h1>
@@ -45,14 +55,25 @@ function PlayerPageBody() {
   const [hint] = useState(() => location.state?.player ?? null);
   const [result, setResult] = useState(() => ({ status: 'loading', player: hint ? buildPlayerFallback(normalizePlayerRow(hint)) : null }));
 
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     // Aborting on cleanup drops a slow answer for a player the user has already left.
     const controller = new AbortController();
     fetchPlayerPage({ playerId, name, hint }, controller.signal)
       .then(player => setResult({ status: player ? 'ready' : 'missing', player }))
-      .catch(error => { if (error.name !== 'AbortError') setResult({ status: 'missing', player: null }); });
+      .catch(error => {
+        if (error.name === 'AbortError') return;
+        console.error('Player fetch failed', error);
+        setResult({ status: 'error', player: null });
+      })
+      .finally(() => { if (!controller.signal.aborted) setRetrying(false); });
     return () => controller.abort();
-  }, [playerId, name, hint]);
+  }, [playerId, name, hint, attempt]);
+
+  // What is on screen stays until the new answer arrives.
+  const retry = () => { setRetrying(true); setAttempt(count => count + 1); };
 
   // Replace, not push: switching tabs shouldn't fill the history Back walks through. The router
   // state is kept so a reload of this entry still has its placeholder.
@@ -68,7 +89,8 @@ function PlayerPageBody() {
 
   return (
     <PlayerPageContent status={result.status} player={result.player} tab={readPlayerTab(searchParams)}
-      onTabChange={onTabChange} returnTo={`${location.pathname}${location.search}`} onBack={onBack} />
+      onTabChange={onTabChange} returnTo={`${location.pathname}${location.search}`} onBack={onBack}
+      retrying={retrying} onRetry={retry} />
   );
 }
 

@@ -107,3 +107,17 @@ test('unmount aborts both requests and suppresses late weekly notifications', as
   await ui.calls(best)[0].reply({ player: { name: 'Too late' } });
   assert.equal(ui.changed.mock.callCount(), 0);
 });
+
+test("this week's best line repeated during an outage says it may be out of date", async t => {
+  const line = { player_id: 1, name: 'Best Player', team: 'LAL', position: 'G', pts: 30, reb: 10, ast: 10, pra: 50, opponent: 'BOS', game_date: '2026-12-27' };
+  const ui = await mountGames(t);
+  await ui.calls(best)[0].reply({ player: line, stale: true });
+  assert.match(ui.text(), /Best Player.*may be out of date/);
+});
+
+test("a fresh best line carries no out-of-date note", async t => {
+  const ui = await mountGames(t);
+  await ui.calls(best)[0].reply({ player: { name: 'Best Player', pts: 30, reb: 10, ast: 10, pra: 50 } });
+  assert.match(ui.text(), /Best Player/);
+  assert.doesNotMatch(ui.text(), /out of date/);
+});

@@ -30,7 +30,7 @@ async function mountPage(t) {
     last: url => calls(url).at(-1),
     text: () => ui.byId('lg-panel').textContent,
     stats: () => ui.container.all(el => el.tagName === 'DD').map(el => el.textContent),
-    stale: () => 'data-open' in ui.container.all(el => el.attrs.class === 'games-stale')[0].attrs,
+    stale: () => 'data-open' in ui.container.all(el => el.attrs.class === 'stale-notice')[0].attrs,
     openTab: id => ui.click(ui.byId(`lg-tab-${id}`)),
     syncAgain: () => t.mock.timers.tick(30000),
   };

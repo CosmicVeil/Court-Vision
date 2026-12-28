@@ -59,11 +59,12 @@ function Privacy() {
               <li><code>user</code> holds your account id, name, email and fantasy scoring setting, so we can show your profile. It also holds your home page order, if you've set one.</li>
               <li><code>nba_favorites</code> is only there if you favourited players before we moved favourites to accounts. We ask before adding that old list to your account, and remove it from your browser once every player is saved.</li>
               <li><code>nba_favorites_declined</code> holds the account ids that answered No to that question, so we don't ask them again. It goes when the old list does.</li>
+              <li><code>courtvision-last-answers</code> keeps the last recommendations and game picks you loaded while logged in, so we can still show them if our server can't be reached. It's stored under your account id and never sent to us.</li>
               <li><code>courtvision-theme</code> remembers whether you picked light or dark mode.</li>
               <li><code>courtvision-home</code> remembers which days you opened a few sections, for two weeks, so your home page can show what you use most first. It saves only the dates, whether you switched this off and, when you're logged out, the order you dragged the sections into. Each account used in this browser has its own list, stored under its account id, and so do visits while logged out. These dates are never sent to us or to Google Analytics. You can switch it off or reset it under Customize on the home page.</li>
             </ul>
             <p>
-              Logging out removes <code>authToken</code> and <code>user</code>. Reset on the home page clears your dates in{" "}
+              Logging out removes <code>authToken</code>, <code>user</code> and <code>courtvision-last-answers</code>. Reset on the home page clears your dates in{" "}
               <code>courtvision-home</code>. Logging out keeps them, so your home page is the same when you come back; they still expire after two weeks. To clear everything, clear this site's data in your browser settings.
             </p>
           </section>
