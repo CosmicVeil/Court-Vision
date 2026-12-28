@@ -323,6 +323,50 @@ class RankingTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in game_predictions.drop_out_players(rows, report={})], ["healthy"])
 
 
+class BalanceTeamsTests(unittest.TestCase):
+    """balance_teams(): a team's projected minutes add up to a real game at most."""
+
+    @staticmethod
+    def _team(minutes, **kwargs):
+        return [_row(f"P{i:02d}", minutes=float(m), pts=(m / 2, 10.0), **kwargs) for i, m in enumerate(minutes)]
+
+    @staticmethod
+    def _minutes(rows):
+        return sum(row["predicted_minutes"] for row in rows)
+
+    def test_an_overfull_team_is_cut_to_240_minutes(self):
+        rows = self._team([36, 34, 32, 30, 28, 24, 22, 20, 18, 16, 14, 12, 8])  # 294 minutes
+        before = [dict(row) for row in rows]
+        balanced = game_predictions.balance_teams(rows)
+        # 260 is reached with the 10th man, so the last three drop out.
+        self.assertEqual([row["name"] for row in balanced], [f"P{i:02d}" for i in range(10)])
+        self.assertAlmostEqual(self._minutes(balanced), 240.0, delta=0.5)
+        cuts = [1 - new["predicted_minutes"] / old["predicted_minutes"] for old, new in zip(rows, balanced)]
+        self.assertLess(cuts[0], cuts[7])                                    # starters are cut least
+        points = [1 - new["predicted_pts"] / old["predicted_pts"] for old, new in zip(rows, balanced)]
+        self.assertTrue(all(0 < p < c for p, c in zip(points, cuts)))        # points fall, but by less
+        self.assertEqual(balanced[0]["last10_minutes"], 36.0)                # averages are facts: untouched
+        self.assertEqual(rows, before)                                       # the shared cache is not edited
+
+    def test_a_short_team_is_left_alone(self):
+        rows = self._team([36, 34, 30, 20])
+        self.assertEqual(game_predictions.balance_teams(rows), rows)
+
+    def test_each_team_and_game_is_balanced_on_its_own(self):
+        big = [30] * 10
+        rows = self._team(big) + self._team(big, team="BOS") + self._team(big, game_id="later")
+        balanced = game_predictions.balance_teams(rows)
+        self.assertAlmostEqual(self._minutes(balanced), 3 * 240.0, delta=1.5)
+
+    def test_missing_values_do_not_break_it(self):
+        rows = self._team([30] * 9)
+        rows[0]["predicted_reb"] = None
+        rows.append({**_row("No minutes"), "predicted_minutes": None})
+        balanced = game_predictions.balance_teams(rows)
+        self.assertIsNone(balanced[0]["predicted_reb"])
+        self.assertAlmostEqual(self._minutes(balanced), 240.0, delta=0.5)
+
+
 class BuildCacheTests(unittest.TestCase):
     def test_rows_carry_predictions_baselines_and_accuracy(self):
         history = _history(1, "LAL", [30] * 10) + _history(3, "BOS", [20] * 10)
@@ -361,7 +405,8 @@ class GamePredictionRouteTests(unittest.TestCase):
         db_patch.start()
         self.addCleanup(db_patch.stop)
         self.total = PUBLIC_PREVIEW_LIMIT + 8
-        rows = [_row(f"Player {i:02d}", pts=(float(i), 10.0)) for i in range(self.total)]
+        # Spread over games, five to each: 20 men at 30 minutes in one team would be cut to 240 minutes.
+        rows = [_row(f"Player {i:02d}", pts=(float(i), 10.0), game_id=f"g{i % 4}") for i in range(self.total)]
         self.cache = {'slate_date': '2026-11-20', 'games': [], 'players': rows}
         cache_patch = patch.object(state, 'current_game_predictions', side_effect=lambda: self.cache)
         cache_patch.start()
@@ -394,6 +439,22 @@ class GamePredictionRouteTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/game-recommendations').status_code, 401)
         body = self.client.get('/api/game-recommendations?limit=2', headers=self._signed_in()).get_json()
         self.assertEqual(len(body['recommendations']['top']['pts']), 2)
+
+    def test_a_late_scratch_brings_the_next_man_back(self):
+        rows = [_row(f"Player {i:02d}", minutes=30.0 - i) for i in range(12)]
+        self.cache = {'slate_date': '2026-11-20', 'games': [], 'players': rows}
+        headers = self._signed_in()
+
+        def served():
+            body = self.client.get('/api/game-predictions?limit=50', headers=headers).get_json()
+            self.assertAlmostEqual(sum(p['predicted_minutes'] for p in body['predictions']), 240.0, delta=0.6)
+            return {p['name'] for p in body['predictions']}
+
+        self.assertNotIn('Player 11', served())
+        rows[0]['injury'] = {'status': 'Out'}
+        names = served()
+        self.assertNotIn('Player 00', names)
+        self.assertIn('Player 11', names)
 
     def test_player_lookup_by_id_then_name(self):
         self.conn.execute.return_value.fetchone.return_value = None

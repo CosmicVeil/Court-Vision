@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  escapeHtml, PUBLIC_PREVIEW_LIMIT, publicGamePredictions, publicSeasonPredictions, renderRouteHtml, ROUTES,
+  balanceTeams, escapeHtml, PUBLIC_PREVIEW_LIMIT, publicGamePredictions, publicSeasonPredictions, renderRouteHtml, ROUTES,
   upcomingSlate,
 } from '../scripts/prerender.mjs';
 import { DEFAULT_META, getPageMeta } from '../src/config/seo.js';
@@ -42,7 +42,8 @@ const seasonCache = (n) => ({
   })),
 });
 const DATA = {
-  game: gameCache(Array.from({ length: 30 }, (_, i) => gameRow(i))),
+  // Six players to a game: 30 men at 30 minutes in one team would be cut to 240 minutes.
+  game: gameCache(Array.from({ length: 30 }, (_, i) => gameRow(i, { game_id: `g${1 + (i % 5)}` }))),
   season: seasonCache(30),
   predictionsUpdatedAt: '2026-11-10T20:50:18-05:00',
 };
@@ -101,6 +102,18 @@ test('players ruled out are dropped, and each player appears once at his nearest
   ];
   const picked = publicGamePredictions(upcomingSlate(gameCache(rows), '2026-01-01'));
   assert.deepEqual(picked.map(r => [r.name, r.predicted_pts]), [['Player 2', 20]]);
+});
+
+test('a team is cut to 240 minutes, bench first, like balance_teams() in the API', () => {
+  const minutes = [36, 34, 32, 30, 28, 24, 22, 20, 18, 16, 14, 12, 8];
+  const rows = minutes.map((m, i) => gameRow(i, { predicted_minutes: m, predicted_pts: m / 2 }));
+  const balanced = balanceTeams(rows);
+  assert.deepEqual(balanced.map(r => r.name), rows.slice(0, 10).map(r => r.name));
+  assert.ok(Math.abs(balanced.reduce((sum, r) => sum + r.predicted_minutes, 0) - 240) < 0.5);
+  assert.ok(balanced.every((r, i) => r.predicted_pts < rows[i].predicted_pts));
+  assert.equal(rows[0].predicted_minutes, 36, 'the input is not edited');
+  const short = rows.slice(0, 4);
+  assert.deepEqual(balanceTeams(short), short);
 });
 
 test('past days are dropped from the slate', () => {

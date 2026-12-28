@@ -29,11 +29,15 @@ def _today():
 
 
 def _cache():
-    """The cache without its past days, or None when there is none."""
+    """The cache as served, or None when there is none: past days dropped, players ruled out for
+    their game removed (bug #141), then each team's minutes balanced to a real game's 240."""
     cache = state.current_game_predictions()
     if not (isinstance(cache, dict) and isinstance(cache.get('players'), list)):
         return None
-    return game_predictions.upcoming(cache, _today())
+    live = game_predictions.upcoming(cache, _today())
+    # Whole teams, before any filter: a team's total only means something with everyone in it.
+    players = game_predictions.balance_teams(game_predictions.drop_out_players(live['players']))
+    return {**live, 'players': players}
 
 
 def _slate(cache, day=''):
@@ -66,8 +70,6 @@ def get_game_predictions():
     weights = request_weights()
     day = _day(cache)
     rows = [game_predictions.enrich(row, weights) for row in cache['players']]
-    # Never project a player who is ruled out for his game (bug #141).
-    rows = game_predictions.drop_out_players(rows)
     rows = game_predictions.filter_rows(
         rows,
         search=sanitize_string(request.args.get('search', ''), 50),
@@ -116,7 +118,6 @@ def get_game_recommendations():
     day = _day(cache) or (cache.get('slate_dates') or [''])[0]
     weights = request_weights()
     rows = [game_predictions.enrich(row, weights) for row in cache['players'] if row.get('game_date') == day]
-    rows = game_predictions.drop_out_players(rows)
     return jsonify({
         **_slate(cache, day),
         'available': True,
@@ -142,8 +143,7 @@ def get_player_game_prediction(player_id):
         matches = [r for r in rows if normalize_player_name(r.get('name')) == name]
     weights = request_weights()
     matches = sorted(matches, key=lambda r: (r.get('game_date') or '', r.get('tipoff') or ''))
-    predictions = game_predictions.drop_out_players(
-        [game_predictions.enrich(row, weights) for row in matches])
+    predictions = [game_predictions.enrich(row, weights) for row in matches]
     return jsonify({
         **_slate(cache),
         'available': True,

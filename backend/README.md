@@ -254,6 +254,25 @@ upcoming game a placeholder team row and each ruled-out player a synthetic did-n
 row. Rebuilding a past day this way (from earlier games only) matches the view's rows
 feature for feature, so the model sees the same inputs it was trained on.
 
+The model predicts each player on his own, as if he will play, but about 1 in 6 listed
+players then sits. Added up, the raw lines gave a team 282 minutes and 124 points, when
+teams really scored 112. So `game_predictions.balance_teams()` makes each team add up to a
+240-minute game per request, after ruled-out players are dropped: it keeps the players with
+the most projected minutes until they reach 260, then trims the rest of the excess, mostly
+from the middle of the rotation. Because it runs per request, a late scratch brings the next
+bench player back in. Checked against 258 played games (Nov 14 - Dec 26, 2026):
+
+| | Before | After |
+|---|---|---|
+| Minutes per team (real: 241) | 282.4 | 239.9 |
+| Points per team (real: 111.7) | 123.8 | 113.0 |
+| Average miss on a team's score | 16.1 | 10.1 |
+| Points MAE, same players | 4.65 | 4.60 |
+| Minutes MAE, same players | 4.64 | 4.65 |
+
+The trade-off is coverage: 7% of the players who then played lose their line, but only 2% of
+those who played 15 minutes or more. `prerender.mjs` mirrors the function for the static pages.
+
 A player is predicted if his latest league game was for one of the slate's teams within
 the last 30 days, he played in at least one of that team's last 3 games, he has at least 5
 archived games, and he is not ruled out. The "last 3 games" rule drops deep-bench players
