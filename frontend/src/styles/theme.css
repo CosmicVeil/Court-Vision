@@ -196,7 +196,7 @@ input::placeholder, textarea::placeholder { color: var(--text-secondary); opacit
 .lg-hero, .recommendations-header { max-width: 1200px; margin-inline: auto; text-align: left; }
 .lg-title, .recommendations-title { font-size: clamp(30px, 4vw, 54px); letter-spacing: -.045em; text-transform: none; }
 .lg-title .text-ember, .recommendations-title .text-ember { color: inherit; }
-.lg-subtitle, .recommendations-subtitle { margin-left: 0; }
+.recommendations-subtitle { margin-left: 0; }
 .lg-tabs { margin-left: 0; }
 /* Same rule as the player page tabs: only the label over the accent pill takes the surface colour
    (4.5:1 on --accent-fill in both themes). An active tab the pill has left keeps the normal text colour. */

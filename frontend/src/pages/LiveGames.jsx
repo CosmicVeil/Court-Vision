@@ -150,7 +150,6 @@ export default function LiveGames() {
         </h1>
         <HeroOrbit games={todayGames} />
       </div>
-      <p className="lg-subtitle" data-slot="lead">Live scores, past results, the upcoming schedule &amp; full box scores</p>
       <dl className="lg-stat-strip" data-slot="stat-strip">
         {/* Keyed by value so a changed number remounts and ticks in. */}
         {stats.map(({ key, label, value }) => <div key={key}><dt>{label}</dt><dd data-numeric><span className="stat-tick" key={value}>{value}</span></dd></div>)}
@@ -180,7 +179,6 @@ export default function LiveGames() {
           <h3>{TAB_TEXT[tab].empty}</h3>
           {tab === 'today' && (
             <>
-              <p>Check the Upcoming Games tab for the next NBA slate</p>
               <button className="cta-button primary" onClick={() => setTab('upcoming')} style={{ marginTop: '1.5rem', display: 'inline-block' }}>VIEW UPCOMING SCHEDULE →</button>
             </>
           )}

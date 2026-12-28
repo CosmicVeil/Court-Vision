@@ -21,8 +21,7 @@ function Profile() {
     return (
       <main className="profile-page">
         <div className="profile-shell">
-          <PageHero eyebrow="PROFILE" title="Your" accent="profile" lead={expired ? 'Your session expired. Log in again to see your scoring.'
-            : 'Sign in to choose how fantasy points are scored.'} />
+          <PageHero eyebrow="PROFILE" title="Your" accent="profile" lead={expired && 'Your session expired. Log in again to see your scoring.'} />
           <AppearancePreferences />
           <section className="profile-card profile-signin" data-enter style={enterDelay(1)}>
             <p>Your fantasy scoring is saved to your account, so it follows you to every device.</p>

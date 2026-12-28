@@ -13,7 +13,7 @@ export default function AppearancePreferences() {
     <section className="profile-card appearance-preferences" aria-labelledby="appearance-title">
       <p className="profile-eyebrow">User preferences</p>
       <h2 id="appearance-title">Appearance</h2>
-      <p className="profile-note" id="appearance-note">Choose how CourtVision looks. Saved automatically in this browser.</p>
+      <p className="profile-note" id="appearance-note">Saved in this browser.</p>
       <fieldset className="appearance-options" aria-describedby="appearance-note">
         <legend className="visually-hidden">Color theme</legend>
         {['light', 'dark'].map(mode => (

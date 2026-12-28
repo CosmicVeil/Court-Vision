@@ -120,7 +120,6 @@ const Recommendations = () => {
       id: 1,
       title: 'Rising Stars',
       category: 'Trending',
-      description: 'Young players showing exceptional growth this season with significant stat improvements',
       icon: 'TREND',
       details: 'Biggest predicted PRA jumps for players next season',
       link: '/recommendations/PRA'
@@ -130,7 +129,6 @@ const Recommendations = () => {
       id: 2,
       title: 'Bucket Getters',
       category: 'Trending',
-      description: 'Young players showing exceptional growth this season with significant PPG improvements',
       icon: 'PPG',
       details: 'Biggest predicted PPG jumps for players next season',
       link: '/recommendations/PPG'
@@ -140,7 +138,6 @@ const Recommendations = () => {
       id: 3,
       title: 'Assist Leaders',
       category: 'Trending',
-      description: 'Young players showing exceptional growth this season with significant APG improvements',
       icon: 'APG',
       details: 'Biggest predicted APG jumps for players next season',
       link: '/recommendations/APG'
@@ -150,7 +147,6 @@ const Recommendations = () => {
       id: 4,
       title: 'Rebound Leaders',
       category: 'Trending',
-      description: 'Young players showing exceptional growth this season with significant RPG improvements',
       icon: 'RPG',
       details: 'Biggest predicted RPG jumps for players next season',
       link: '/recommendations/RPG'
@@ -160,7 +156,6 @@ const Recommendations = () => {
       id: 5,
       title: 'Fantasy Risers',
       category: 'Trending',
-      description: 'Players projected to add the most FanDuel fantasy points per game across every stat',
       icon: 'FPTS',
       details: 'Biggest predicted fantasy points per game jumps for players next season',
       link: '/recommendations/FANTASY'
@@ -188,7 +183,6 @@ const Recommendations = () => {
           {/* Live AI Spotlight Section */}
           <div className="spotlight-section">
             <h2 className="spotlight-heading">LIVE AI RADAR</h2>
-            <p className="spotlight-subheading">The #1 predicted breakout players across the league next season</p>
             {spotlightLoading ? (
               <ContentSkeleton variant="spotlight" count={4} label="Loading recommendations…" />
             ) : needsAuth ? (
@@ -293,9 +287,6 @@ const Recommendations = () => {
           {!spotlightLoading && (
             <>
               <h2 className="section-heading" data-enter style={enterDelay(4)}>Basketball Insights & Trends</h2>
-              <p className="section-description" data-enter style={enterDelay(4)}>
-                Discover key insights, trends, and analysis powered by AI to help you understand the game better
-              </p>
               <div className="recommendations-grid">
                 {insights.map((insight) => (
                   <TiltCard key={insight.id} className="recommendation-card insight-card" data-enter style={enterDelay(insight.id + 4)}>
@@ -305,7 +296,6 @@ const Recommendations = () => {
                     </div>
                     <div className="card-body">
                       <h3 className="insight-title">{insight.title}</h3>
-                      <p className="recommendation-reason">{insight.description}</p>
                       <div className="insight-details">
                         <span className="details-text">{insight.details}</span>
                       </div>

@@ -70,8 +70,8 @@ export default function GameRecommendations() {
           Game <span className="text-ember">picks</span>
         </h1>
         <p className="recommendations-subtitle">
-          Who our per-game model expects to beat, top or fall short of their recent form
-          {data?.date || data?.slate_date ? ` on ${formatSlateDate(data.date || data.slate_date)}` : ''}
+          {/* A no-break space holds the line's height until the date is known. */}
+          {data?.date || data?.slate_date ? formatSlateDate(data.date || data.slate_date) : '\u00a0'}
         </p>
       </header>
 

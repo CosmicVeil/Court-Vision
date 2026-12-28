@@ -48,7 +48,7 @@ test('motion CSS pauses offscreen decoration and reduces motion without stopping
 test('Live Games adopts anatomy, numeric chrome, stable card identity and rescans after content changes', () => {
   const page = read('src/pages/LiveGames.jsx');
   for (const pattern of [/lg-page lg-live-page/, /<section className="lg-hero"/,
-    /data-slot="eyebrow"/, /data-slot="display-heading"/, /data-slot="lead"/, /data-slot="stat-strip"/,
+    /data-slot="eyebrow"/, /data-slot="display-heading"/, /data-slot="stat-strip"/,
     /<dd data-numeric>/, /getLiveGamesStats/, /<PillNav/, /data-numeric className="live-badge"/,
     /data-numeric className="count-badge"/, /role="tabpanel"/, /aria-labelledby=/,
     /className="games-grid">/, /data-reveal data-defer/,

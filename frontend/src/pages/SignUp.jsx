@@ -115,11 +115,8 @@ const SignUp = () => {
           <h1 className="auth-title" data-slot="display-heading" data-enter style={enterDelay(1)}>
             Create <span className="text-ember">account</span>
           </h1>
-          <p className="auth-lead" data-slot="lead" data-enter style={enterDelay(2)}>
-            Save players to your watchlist and keep them on every device.
-          </p>
         </header>
-        <form className="auth-form" data-enter style={enterDelay(3)} onSubmit={handleSubmit} noValidate>
+        <form className="auth-form" data-enter style={enterDelay(2)} onSubmit={handleSubmit} noValidate>
           {FIELDS.map(({ name, label, type, placeholder, autoComplete }) => (
             <div className="auth-field" key={name}>
               <label htmlFor={name}>{label}</label>
@@ -142,7 +139,7 @@ const SignUp = () => {
           {submitError && <AuthMessage tone="error" attempt={attempt}>{submitError}</AuthMessage>}
           <AuthSubmit loading={loading} busyLabel="CREATING ACCOUNT...">CREATE ACCOUNT</AuthSubmit>
         </form>
-        <div className="auth-footer" data-enter style={enterDelay(4)}>
+        <div className="auth-footer" data-enter style={enterDelay(3)}>
           <p>
             Already have an account?{" "}
             <Link to="/login" state={{ from: redirectTo }} className="auth-link">

@@ -10,7 +10,7 @@ import { playerPath } from '../utils/playerPage';
 // The first few saved players and whether they play today. `today` is null until the slate loads.
 export default function HomeFavourites({ favourites, status = 'ready', today }) {
   return (
-    <HomeModule name="favourites" title="Your favourites" lead="The players you saved, and their games today."
+    <HomeModule name="favourites" title="Your favourites"
       link={{ to: '/favourites', label: 'All favourites' }}>
       {status === 'loading' && <ContentSkeleton count={HOME_CARD_LIMIT} label="Loading your favourites…" />}
       {status === 'error' && <ModuleNote onRetry={loadFavorites}>Couldn't load your favourites.</ModuleNote>}

@@ -126,15 +126,9 @@ export default function HomeGames({ games, favourites, onPlayerClick, onContentC
   const { status, retry } = games;
   const shown = selectHomeGames(games.games, getFavouriteTeams(games.games, favourites));
   const isUpcoming = status === 'upcoming';
-  // Say so when favourites' teams changed the order, or a later game in front looks like a mistake.
-  const usualOrder = selectHomeGames(games.games);
-  const isPromoted = shown.some((game, index) => game !== usualOrder[index]);
-  const lead = isUpcoming
-    ? `No games today. Here is what comes next${isPromoted ? ", your favourites' teams first" : ''}.`
-    : isPromoted ? "Live games first, then your favourites' teams." : 'Scores and tip-off times, live games first.';
 
   return (
-    <HomeModule name="games" title={isUpcoming ? 'Next games' : "Today's games"} link={ALL_GAMES} lead={lead}>
+    <HomeModule name="games" title={isUpcoming ? 'Next games' : "Today's games"} link={ALL_GAMES} lead={isUpcoming && 'No games today.'}>
       {status === 'loading' && (
         <div className="hm-grid" role="status" aria-label="Loading games…">
           {Array.from({ length: HOME_CARD_LIMIT }, (_, index) => <div key={index} className="hm-card hm-game hm-skeleton" aria-hidden="true" />)}

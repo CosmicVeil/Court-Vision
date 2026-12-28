@@ -391,14 +391,12 @@ export default function HomeRanked({ games, favourites, favouritesStatus = 'read
     games: () => <HomeGames key="games" games={games} favourites={favourites} onPlayerClick={onPlayerClick} onContentChange={onContentChange} />,
     favourites: () => <HomeFavourites key="favourites" favourites={favourites} status={favouritesStatus} today={games.today} />,
     nextGame: () => (
-      <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}
-        lead="Projected from recent form, rest, opponent and injuries.">
+      <HomeModule key="nextGame" name="next-game" title={TITLES.nextGame} link={{ to: '/predictions/games', label: 'All next-game projections' }}>
         <NextGamePreview onPlayerClick={onPlayerClick} onLoaded={onContentChange} isLoggedIn={isLoggedIn} />
       </HomeModule>
     ),
     leaders: () => (
-      <HomeModule key="leaders" name="leaders" title={TITLES.leaders} link={{ to: '/predictions', label: 'All season predictions' }}
-        lead="Who our model projects to lead this season, based on past seasons' stats.">
+      <HomeModule key="leaders" name="leaders" title={TITLES.leaders} link={{ to: '/predictions', label: 'All season predictions' }}>
         <AIPredictions onPlayerClick={onPlayerClick} onContentChange={onContentChange} />
       </HomeModule>
     ),

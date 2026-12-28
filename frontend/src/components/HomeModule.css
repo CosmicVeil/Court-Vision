@@ -229,7 +229,6 @@ html[data-motion] .hm-best[data-revealed] .hm-best-seg--ast { animation-delay: .
 .hm-tile-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .hm-explore-link { color: var(--text-primary); }
 .hm-explore-label { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: var(--text-base); font-weight: 600; }
-.hm-explore-text { color: var(--text-secondary); font-size: var(--text-sm); }
 .hm-explore-tag {
   padding: 1px 6px;
   border: 1px solid var(--border-glass);

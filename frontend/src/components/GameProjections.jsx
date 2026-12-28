@@ -59,7 +59,6 @@ export function ProjectedLeaders({ state, awayTri, homeTri }) {
           <Status state={state} />
         </>
       )}
-      {ready && <p className="gp-note">Each team&rsquo;s highest projection for this game, from the per-game model.</p>}
     </section>
   );
 }
@@ -76,7 +75,7 @@ export default function GameProjections({ state, awayTri, homeTri }) {
             <TeamTable tricode={awayTri} rows={byTeam.away} />
             <TeamTable tricode={homeTri} rows={byTeam.home} />
           </div>
-          <p className="gp-note">From the per-game model, which updates daily. Players ruled out are left off.</p>
+          <p className="gp-note">Players ruled out are left off.</p>
         </>
       ) : <Status state={state} />}
     </section>

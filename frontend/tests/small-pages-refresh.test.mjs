@@ -35,10 +35,10 @@ test("each small page is a <main> with the shared page padding and the PageHero 
     assert.match(source, /import PageHero from "\.\.\/components\/PageHero"/, file);
     assert.match(source, /<PageHero[^>]*\saccent="/, file);
   }
-  // Card pages repeat the hero's slots (eyebrow, display heading, lead) inside their card.
+  // Card pages repeat the hero's slots (eyebrow, display heading) inside their card.
   for (const file of ["Login.jsx", "SignUp.jsx", "NotFound.jsx"]) {
     const source = readSource(file);
-    for (const slot of ["eyebrow", "display-heading", "lead"]) assert.match(source, new RegExp(`data-slot="${slot}"`), `${file} ${slot}`);
+    for (const slot of ["eyebrow", "display-heading"]) assert.match(source, new RegExp(`data-slot="${slot}"`), `${file} ${slot}`);
     assert.match(source, /className="cv-section-badge" data-slot="eyebrow"/, file);
     assert.match(source, /<span className="text-ember">/, file);
   }
