@@ -65,7 +65,8 @@ jobs:
     - name: Set up Python
       uses: actions/setup-python@v6
       with:
-        python-version-file: .python-version
+        # Production's minor version; its exact patch (.python-version) isn't built for newer Ubuntu runners
+        python-version: '3.11'
         cache: pip
         cache-dependency-path: backend/requirements_production.txt
 
