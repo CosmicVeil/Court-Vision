@@ -59,6 +59,20 @@ class CreateTokenTests(TokenDbTests):
         self.conn.commit.assert_called_once_with()
         self.conn.close.assert_called_once_with()
 
+    def test_login_locks_and_rechecks_the_password_before_anything_else(self):
+        self.assertTrue(create_token(42, 'checked-hash'))
+
+        self.assertEqual(self.conn.execute.call_args_list[0], call(
+            'SELECT 1 FROM users WHERE id = %s AND password = %s FOR SHARE', (42, 'checked-hash')))
+
+    def test_no_session_when_the_password_changed_since_it_was_checked(self):
+        self.conn.execute.return_value.fetchone.return_value = None
+
+        self.assertIsNone(create_token(42, 'old-hash'))
+        self.conn.execute.assert_called_once()
+        self.conn.commit.assert_not_called()
+        self.conn.close.assert_called_once_with()
+
     def test_raises_when_connection_fails(self):
         self.get_db.side_effect = RuntimeError('db down')
         with self.assertRaisesRegex(RuntimeError, 'db down'):
@@ -203,6 +217,25 @@ class RequireAuthTests(TokenDbTests):
         self.conn.close.assert_called_once_with()
 
 
+class LoginRouteTests(unittest.TestCase):
+    USER = {'id': 7, 'email': 'a@example.com', 'password': 'stored-hash'}
+
+    def login(self, token):
+        with patch('app.api.routes.auth.authenticate_user_from_json', return_value=(True, self.USER, 'ok')), \
+                patch('app.api.routes.auth.create_token', return_value=token) as create:
+            response = create_app(load_data=False).test_client().post('/api/auth/login', json={})
+        create.assert_called_once_with(7, 'stored-hash')
+        return response
+
+    def test_never_returns_the_password_hash(self):
+        response = self.login('token')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('stored-hash', response.get_data(as_text=True))
+
+    def test_password_changed_during_login_is_401(self):
+        self.assertEqual(self.login(None).status_code, 401)
+
+
 class InitDbTests(unittest.TestCase):
     def test_creates_auth_tokens_table_after_saved_players(self):
         conn = MagicMock()
@@ -213,15 +246,16 @@ class InitDbTests(unittest.TestCase):
             init_db()
 
         statements = [' '.join(args.args[0].split()) for args in conn.execute.call_args_list]
-        self.assertEqual(len(statements), 5)
+        self.assertEqual(len(statements), 6)
         self.assertIn('CREATE TABLE IF NOT EXISTS saved_players', statements[1])
         self.assertEqual(statements[2],
                          'CREATE TABLE IF NOT EXISTS auth_tokens ( '
                          'token_hash TEXT PRIMARY KEY, '
                          'user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, '
                          'expires_at TIMESTAMP NOT NULL )')
-        self.assertEqual(statements[3], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')
-        self.assertEqual(statements[4], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS home_order JSONB')
+        self.assertIn('CREATE TABLE IF NOT EXISTS password_reset_tokens', statements[3])
+        self.assertEqual(statements[4], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')
+        self.assertEqual(statements[5], 'ALTER TABLE users ADD COLUMN IF NOT EXISTS home_order JSONB')
         archive.assert_called_once_with(conn)
         accuracy.assert_called_once_with(conn)
         conn.commit.assert_called_once_with()

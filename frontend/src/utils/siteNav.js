@@ -16,7 +16,7 @@ export function getInitials(user) {
   return `${initial(user?.first_name)}${initial(user?.last_name)}`;
 }
 
-const AUTH_PATHS = new Set(['/login', '/create-account']);
+const AUTH_PATHS = new Set(['/login', '/create-account', '/forgot-password', '/reset-password']);
 
 // Where Login / Create Account should send the user afterwards: the page they are on now.
 // From an auth page itself, keep the destination it was opened with instead of looping back to it.

@@ -1,11 +1,13 @@
 from flask import Blueprint, jsonify, request
 
 from app.auth import create_token, invalidate_token, require_auth
-from app.config import LOGIN_RATE_LIMIT, SIGNUP_RATE_LIMIT
+from app.config import LOGIN_RATE_LIMIT, PASSWORD_RESET_RATE_LIMIT, SIGNUP_RATE_LIMIT
 from app.db import (
     authenticate_user_from_json, check_password_for_user, create_user_from_json, delete_user, get_user_by_id,
     parse_signup_json,
 )
+from app.services.email import can_send_email
+from app.services.password_reset import request_reset, reset_password as set_password_from_link
 from app.utils.fantasy import describe_setting
 from app.utils.home_order import normalize_home_order
 from app.utils.rate_limit import RateLimiter, rate_limit
@@ -19,12 +21,14 @@ login_limiter = RateLimiter(*LOGIN_RATE_LIMIT)
 signup_limiter = RateLimiter(*SIGNUP_RATE_LIMIT)
 # Account deletion re-checks the password, so wrong guesses there are limited like failed logins.
 delete_limiter = RateLimiter(*LOGIN_RATE_LIMIT)
+forgot_limiter = RateLimiter(*PASSWORD_RESET_RATE_LIMIT)
+reset_limiter = RateLimiter(*LOGIN_RATE_LIMIT)
 
 
 def _public_user(user):
     """The user as sent to the browser, with their fantasy scoring spelled out (label + weights) and
-    a Home order the frontend can use as it is (or None for automatic)."""
-    return {**user, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring')),
+    a Home order the frontend can use as it is (or None for automatic). Never the password hash."""
+    return {**{k: v for k, v in user.items() if k != 'password'}, 'fantasy_scoring': describe_setting(user.get('fantasy_scoring')),
             'home_order': normalize_home_order(user.get('home_order'))}
 
 
@@ -51,12 +55,53 @@ def login():
     try:
         success, user, message = authenticate_user_from_json()
         if success:
-            token = create_token(user['id'])
+            token = create_token(user['id'], user['password'])
+            if not token:
+                return jsonify({'success': False, 'message': 'Your password was just changed. Log in again.'}), 401
             return jsonify({'success': True, 'user': _public_user(user), 'token': token, 'message': message}), 200
         return jsonify({'success': False, 'message': message}), 401
     except Exception as e:
         print(f"Login error: {e}")
         return jsonify({'success': False, 'message': 'Error logging in'}), 500
+
+
+@bp.route('/forgot-password', methods=['POST'])
+@rate_limit(forgot_limiter, counts=lambda status: status == 200)
+def forgot_password():
+    """Email a reset link. The answer is the same whether or not the address has an account."""
+    data = request.get_json(silent=True)
+    email = data.get('email') if isinstance(data, dict) else None
+    if not isinstance(email, str) or '@' not in email:
+        return jsonify({'success': False, 'message': 'Valid email is required'}), 422
+    if not can_send_email():
+        print('Forgot password error: RESEND_API_KEY is not set (EMAIL_TO_CONSOLE=true for local development)')
+        return jsonify({'success': False, 'message': "Password reset isn't available right now"}), 503
+    try:
+        request_reset(email.strip())
+    except Exception as e:
+        print(f"Forgot password error: {e}")
+        return jsonify({'success': False, 'message': 'Accounts are temporarily unavailable'}), 503
+    return jsonify({'success': True, 'message': 'If that email has an account, a reset link is on its way.'}), 200
+
+
+@bp.route('/reset-password', methods=['POST'])
+@rate_limit(reset_limiter, counts=lambda status: status == 400)
+def reset_password():
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    token, password = data.get('token'), data.get('password')
+    # Stripped like signup and login do, or a password with outer spaces could never log in.
+    password = password.strip() if isinstance(password, str) else ''
+    if len(password) < 6:
+        return jsonify({'success': False, 'message': 'Password must be at least 6 characters'}), 422
+    try:
+        done = isinstance(token, str) and set_password_from_link(token, password)
+    except Exception as e:
+        print(f"Reset password error: {e}")
+        return jsonify({'success': False, 'message': 'Accounts are temporarily unavailable'}), 503
+    if not done:
+        return jsonify({'success': False, 'message': 'This reset link has expired or was already used'}), 400
+    return jsonify({'success': True, 'message': 'Password changed'}), 200
 
 
 @bp.route('/logout', methods=['POST'])

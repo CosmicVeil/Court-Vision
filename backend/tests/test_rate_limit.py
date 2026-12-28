@@ -119,7 +119,7 @@ class AuthRouteRateLimitTests(unittest.TestCase):
 
     def test_successful_logins_do_not_use_up_the_limit(self):
         max_requests = LOGIN_RATE_LIMIT[0]
-        user = {'id': 1, 'email': 'ada@example.com'}
+        user = {'id': 1, 'email': 'ada@example.com', 'password': 'hash'}
         with patch.object(auth_routes, 'authenticate_user_from_json', return_value=(True, user, 'ok')), \
                 patch.object(auth_routes, 'create_token', return_value='token'), \
                 patch.object(auth_routes, '_public_user', return_value=user):

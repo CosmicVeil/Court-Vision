@@ -6,6 +6,8 @@ import Team from "./pages/Team.jsx";
 import Recommendations from "./pages/Recommendations.jsx";
 import Favourites from "./pages/Favourites.jsx";
 import Login from "./pages/Login.jsx";
+import ForgotPassword from "./pages/ForgotPassword.jsx";
+import ResetPassword from "./pages/ResetPassword.jsx";
 import SignUp from "./pages/SignUp.jsx";
 import LiveGames from "./pages/LiveGames.jsx";
 import LiveGameDetail from "./pages/LiveGameDetail.jsx";
@@ -52,6 +54,8 @@ function App() {
           </Route>
           <Route path="/login" element={<Login />} />
           <Route path="/create-account" element={<SignUp />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/games/:gameId" element={<LiveGameDetail />} />
           {/* <Route path="/contact" element={<Contact />} /> */}
           <Route path="/privacy" element={<Privacy />} />

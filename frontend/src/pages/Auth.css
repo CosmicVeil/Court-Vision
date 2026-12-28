@@ -114,6 +114,22 @@
   text-align: center;
 }
 
+.auth-notice {
+  background: var(--surface-subtle);
+  border: 1px solid color-mix(in srgb, var(--color-ember-orange) 20%, transparent);
+  color: var(--text-primary);
+  padding: calc(var(--space) * 2.5) calc(var(--space) * 3.5);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  text-align: center;
+}
+
+.auth-forgot {
+  align-self: flex-end;
+  font-size: var(--text-sm);
+}
+
 .auth-submit {
   margin-top: calc(var(--space) * 2);
   padding: calc(var(--space) * 3) calc(var(--space) * 6);

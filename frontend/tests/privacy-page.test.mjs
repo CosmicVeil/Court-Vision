@@ -109,7 +109,7 @@ test("Privacy page describes account storage and third-party data handling", () 
   assert.match(page, /one-way hash of your sign-in token, not the token itself/);
   assert.match(page, /deleted\s+when you log out and expires after 24 hours/);
   assert.doesNotMatch(page, /only in the server's memory/);
-  for (const provider of ["Vercel", "Render", "GitHub"]) {
+  for (const provider of ["Vercel", "Render", "Resend", "GitHub"]) {
     assert.ok(page.includes(provider), `${provider} must be disclosed`);
   }
   assert.match(page, /Inter and Barlow Condensed\) are served from our own site/);
@@ -127,7 +127,7 @@ test("Privacy page uses the Contact theme with readable prose and narrow-screen 
   // PageHero renders the cv-section-badge eyebrow, the h1 with its ember accent, and the lead.
   assert.match(page, /<PageHero\s+eyebrow="PRIVACY & COOKIES"\s+title="Privacy &"\s+accent="Cookies"/);
   assert.match(page, /lead="The short version: no ads, one analytics tool/);
-  assert.match(page, /Last updated: December 20, 2026/);
+  assert.match(page, /Last updated: December 27, 2026/);
   assert.match(page, /privacy-ambient-one/);
   assert.match(page, /privacy-ambient-two/);
   assert.match(page, /<footer className="privacy-footer"[^>]*>/);

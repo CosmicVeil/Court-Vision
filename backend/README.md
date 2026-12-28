@@ -34,6 +34,17 @@ gated payload can never be cached and served to an anonymous caller. Email
 verification is not yet required (see issue #80); the gate only checks for a valid
 session token. Tests: `tests/test_prediction_gating.py`.
 
+## Password reset
+
+`POST /api/auth/forgot-password` emails a link that works once, for 30 minutes;
+`POST /api/auth/reset-password` takes the link's token and the new password, and signs the account
+out everywhere. Code: `app/services/password_reset.py`; tests: `tests/test_password_reset.py`.
+
+Emails go through [Resend](https://resend.com) over HTTPS (Render's free plan blocks SMTP). In
+production, verify the sending domain in Resend and set `RESEND_API_KEY` on Render; until then the
+route answers 503. Optional: `EMAIL_FROM` and `SITE_URL`. Locally, set
+`EMAIL_TO_CONSOLE=true` in `backend/.env` to print the email and its link to the backend's log instead.
+
 ## Scripts
 
 Command-line tools in `scripts/`. Run them from `backend/`:

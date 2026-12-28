@@ -41,6 +41,7 @@ class FakeDb:
 class FakeConnection:
     def __init__(self, db):
         self.db = db
+        self.locked = False
         self.tables = {name: list(rows) for name, rows in db.committed.items()}
 
     def execute(self, sql, params=()):
@@ -54,7 +55,10 @@ class FakeConnection:
         elif sql == 'SELECT password FROM users WHERE id = %s':
             rows = [r for r in self.tables['users'] if r['id'] == params[0]]
             result.fetchone.return_value = {'password': rows[0]['password']} if rows else None
+        elif sql == 'SELECT 1 FROM users WHERE id = %s FOR UPDATE':
+            self.locked = True
         elif sql.startswith('DELETE FROM '):
+            assert self.locked, 'lock the account before deleting anything'
             table, column = sql.split()[2], sql.split()[4]
             before = len(self.tables[table])
             self.tables[table] = [r for r in self.tables[table] if r[column] != params[0]]

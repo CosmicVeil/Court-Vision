@@ -54,6 +54,13 @@ def init_db(app=None):
                 expires_at TIMESTAMP NOT NULL
             )
         ''')
+        conn.execute('''
+            CREATE TABLE IF NOT EXISTS password_reset_tokens (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires_at TIMESTAMP NOT NULL
+            )
+        ''')
         # Added after launch, so existing databases get it too. JSONB: {"preset": "espn"} or
         # {"preset": "custom", "weights": {...}}; NULL means the default (FanDuel).
         conn.execute('ALTER TABLE users ADD COLUMN IF NOT EXISTS fantasy_scoring JSONB')
@@ -121,13 +128,13 @@ def create_user(first_name: str, last_name: str, email: str, password: str) -> T
             conn.close()
 
 def authenticate_user(email: str, password: str) -> Tuple[bool, Optional[Dict], str]:
+    """On success the user still has the stored `password` hash, which create_token needs."""
     user = get_user_by_email(email)
     if not user:
         return False, None, "No account found with this email address"
     if not check_password_hash(user['password'], password):
         return False, None, "Incorrect password"
-    user_safe = {k: v for k, v in user.items() if k != 'password'}
-    return True, user_safe, "Login successful"
+    return True, user, "Login successful"
 
 def set_fantasy_scoring(user_id: int, setting: Dict) -> bool:
     """Store a user's normalized fantasy scoring setting (see app.utils.fantasy.normalize_setting)."""
@@ -184,6 +191,8 @@ def delete_user(user_id: int) -> bool:
     conn = None
     try:
         conn = get_db()
+        # Lock the account first, as a password reset does, so the two can't deadlock.
+        conn.execute('SELECT 1 FROM users WHERE id = %s FOR UPDATE', (user_id,))
         conn.execute('DELETE FROM saved_players WHERE user_id = %s', (user_id,))
         conn.execute('DELETE FROM auth_tokens WHERE user_id = %s', (user_id,))
         cursor = conn.execute('DELETE FROM users WHERE id = %s', (user_id,))

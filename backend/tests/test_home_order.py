@@ -87,7 +87,7 @@ class ProfileHomeOrderRouteTests(SeasonRouteTestCase):
         self.assertEqual(self.client.put('/api/profile/home-order', json={'order': ORDER}).status_code, 401)
 
     def test_login_and_verify_send_the_order_with_the_user(self):
-        user = {'id': 1, 'email': 'a@example.test', 'fantasy_scoring': None}
+        user = {'id': 1, 'email': 'a@example.test', 'password': 'hash', 'fantasy_scoring': None}
         for stored, expected in ((ORDER, ORDER), (None, None), ('junk', None)):
             row = {**user, 'home_order': stored}
             with self.subTest(stored=stored), \

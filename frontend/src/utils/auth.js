@@ -246,6 +246,26 @@ export const signup = async (firstName, lastName, email, password) => {
   }
 };
 
+// Neither password request signs anyone in, so unlike login and signup they leave the session alone.
+const postPassword = async (path, body) => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    return { success: response.ok && data.success === true, message: data.message };
+  } catch (error) {
+    console.error(`${path} error:`, error);
+    return { success: false, message: "Couldn't reach the server. Please try again." };
+  }
+};
+
+export const requestPasswordReset = (email) => postPassword('forgot-password', { email });
+
+export const resetPassword = (token, password) => postPassword('reset-password', { token, password });
+
 export const logout = async () => {
   try {
     const token = getAuthToken();
@@ -277,6 +297,7 @@ export const checkAuth = async () => {
       headers: {
         'Authorization': `Bearer ${token}`,
       },
+      signal: AbortSignal.timeout(5000),
     });
 
     const data = await response.json();
@@ -286,7 +307,8 @@ export const checkAuth = async () => {
       return { authenticated: true, user: data.user || getUser() };
     }
 
-    expireSession(token);
+    // Only 401 means the token is bad; an outage must not sign anyone out.
+    if (response.status === 401) expireSession(token);
     return { authenticated: false };
   } catch (error) {
     console.error('Auth check error:', error);
