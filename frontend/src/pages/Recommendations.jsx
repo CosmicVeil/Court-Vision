@@ -180,7 +180,7 @@ const Recommendations = () => {
               <>
               <StaleNotice open={Boolean(outage)} busy={retrying} onRetry={retry}>
                 {outage?.savedAt
-                  ? `Couldn't load the latest predictions. These are from ${formatSavedAt(outage.savedAt)} and may be out of date.`
+                  ? `Showing predictions from ${formatSavedAt(outage.savedAt)}.`
                   : "Some of the predictions couldn't be loaded."}
               </StaleNotice>
               <div className="spotlight-grid">

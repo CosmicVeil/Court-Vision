@@ -30,7 +30,6 @@ async function mountPage(t) {
     last: url => calls(url).at(-1),
     text: () => ui.byId('lg-panel').textContent,
     stats: () => ui.container.all(el => el.tagName === 'DD').map(el => el.textContent),
-    stale: () => 'data-open' in ui.container.all(el => el.attrs.class === 'stale-notice')[0].attrs,
     openTab: id => ui.click(ui.byId(`lg-tab-${id}`)),
     syncAgain: () => t.mock.timers.tick(30000),
   };
@@ -43,7 +42,6 @@ test('a failed first request shows an error with a retry, never "no games"', asy
   assert.doesNotMatch(ui.text(), NO_GAMES);
   // The counts stay unknown instead of claiming zero games.
   assert.deepEqual(ui.stats().slice(0, 2), ['–', '–']);
-  assert.equal(ui.stale(), false);
 
   // The error stays up while the retry runs, then gives way to the games.
   await ui.click(ui.button(RETRY));
@@ -69,30 +67,27 @@ test('a day without games keeps its own message', async t => {
   assert.match(ui.text(), NO_GAMES);
   assert.equal(ui.button(RETRY), undefined);
   assert.equal(ui.stats()[1], '0');
-  assert.equal(ui.stale(), false);
 });
 
-test('games that loaded stay up through a later failure, marked as maybe out of date', async t => {
+test('games that loaded stay up through a later failure, with the time they are from', async t => {
   const ui = await mountPage(t);
   await ui.last(TODAY).reply({ games: [match('1')], stale: false });
-  assert.equal(ui.stale(), false);
+  const syncedAt = ui.stats()[3];
 
   ui.syncAgain();
   await ui.last(TODAY).reply({}, 500);
-  assert.equal(ui.stale(), true);
+  assert.equal(ui.stats()[3], syncedAt);
   assert.equal(ui.stats()[1], '1');
   assert.doesNotMatch(ui.text(), NOT_LOADED);
 
   ui.syncAgain();
   await ui.last(TODAY).reply({ games: [match('1')], stale: false });
-  assert.equal(ui.stale(), false);
 });
 
-test("the API repeating its last scores is marked stale and keeps the scores' own time", async t => {
+test("scores the API repeats in an outage keep their own time", async t => {
   const ui = await mountPage(t);
   const updatedAt = '2026-12-28T01:15:00+00:00';
   await ui.last(TODAY).reply({ games: [match('1')], stale: true, updated_at: updatedAt });
-  assert.equal(ui.stale(), true);
   assert.equal(ui.stats()[3], new Date(updatedAt).toLocaleTimeString());
 });
 
@@ -102,7 +97,6 @@ test('a slow failure that arrives after a newer answer is ignored', async t => {
   ui.syncAgain();
   await ui.last(TODAY).reply({ games: [match('1')], stale: false });
   await slow.reply({}, 500);
-  assert.equal(ui.stale(), false);
   assert.equal(ui.stats()[1], '1');
 });
 

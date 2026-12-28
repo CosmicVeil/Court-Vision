@@ -59,7 +59,7 @@ test('recommendations: an outage shows the last loaded players, marked with when
   await ui.answerAll(request => request.fail(new TypeError('Failed to fetch')));
   assert.match(ui.text(), /Real Player/);
   assert.equal(ui.stale(), true);
-  assert.match(ui.text(), /Couldn't load the latest predictions\. These are from \w+ \d+/);
+  assert.match(ui.text(), /Showing predictions from \w+ \d+/);
 });
 
 test('recommendations: one failed list leaves the rest up, and an empty list just has no card', async t => {
@@ -85,7 +85,7 @@ test('game picks: an outage shows saved picks, or an error when there are none',
   await ui.render(h(GameRecommendations));
   await ui.answerAll(request => request.reply({ error: 'boom' }, 500));
   assert.equal(ui.stale(), true);
-  assert.match(ui.text(), /Couldn't load the latest picks\. These are from/);
+  assert.match(ui.text(), /Showing picks from \w+ \d+/);
 });
 
 test("game picks: the API's own 503 still says there are none yet", async t => {

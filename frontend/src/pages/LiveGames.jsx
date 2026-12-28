@@ -5,7 +5,7 @@ import { buildApiUrl } from '../config/api';
 import { GameMatchup } from '../components/GameBoxScore';
 import { LIVE_GAMES_REFRESH_MS, STATUS_LIVE, getGameDetailPath } from '../utils/liveGames';
 import { buildPastGamesEndpoint, buildUpcomingGamesEndpoint, normalizeUpcomingGamesPage, UPCOMING_GAMES_PAGE_SIZE } from '../utils/upcomingGamesPagination';
-import { OutageError, StaleNotice } from '../components/Outage';
+import { OutageError } from '../components/Outage';
 import HeroOrbit from '../components/HeroOrbit';
 import LiveTicker from '../components/LiveTicker';
 import Pagination from '../components/Pagination';
@@ -51,8 +51,7 @@ function GameCard({ game, index, scoreChanges }) {
 
 export default function LiveGames() {
   const [todayGames, setTodayGames] = useState([]);
-  // The latest request for today's games failed, or the API could only repeat its last good answer.
-  const [todayStale, setTodayStale] = useState(false);
+  const [todayFailed, setTodayFailed] = useState(false);
   const [todayLoading, setTodayLoading] = useState(false);
   // `page` is the page these games belong to; null until one has loaded.
   const [upcoming, setUpcoming] = useState({ games: [], totalGames: 0, totalPages: 1, page: null });
@@ -93,13 +92,13 @@ export default function LiveGames() {
         setScoreChanges(getScoreChanges(previousTodayRef.current, nextToday));
         previousTodayRef.current = nextToday;
         setTodayGames(nextToday);
-        setTodayStale(Boolean(data.stale));
-        // Repeated scores keep the time they are from, so "last sync" stays true.
+        setTodayFailed(false);
+        // Repeated scores keep the time they are from, so "last sync" is what shows their age.
         setLastUpdated(data.stale && data.updated_at ? new Date(data.updated_at) : new Date());
       } catch (error) {
         console.error('Failed to fetch today\'s games', error);
         if (isOutdated('today')) return;
-        setTodayStale(true);
+        setTodayFailed(true);
       }
       setTodayLoading(false);
       // Today's slate shows as soon as it settles; it never waits for the upcoming schedule.
@@ -163,7 +162,7 @@ export default function LiveGames() {
     : tab === 'upcoming' ? upcoming.page === null && !upcomingFailed : past.page === null && !pastFailed;
   // An error replaces the list only when there is nothing right to show: today's games never loaded,
   // or the page asked for is not the one on screen. Games that did load stay up.
-  const panelFailed = tab === 'today' ? !todayLoaded && todayStale
+  const panelFailed = tab === 'today' ? !todayLoaded && todayFailed
     : tab === 'upcoming' ? upcomingFailed && upcoming.page !== upcomingPage : pastFailed && past.page !== pastPage;
   const retry = tab === 'past' ? () => setPastAttempt(count => count + 1) : fetchGames;
   const retrying = { today: todayLoading, upcoming: upcomingLoading, past: pastLoading }[tab];
@@ -207,11 +206,6 @@ export default function LiveGames() {
       ]} />
     {!loading && tab === 'today' && <LiveTicker games={displayToday} />}
     <div className="lg-content" id="lg-panel" role="tabpanel" aria-labelledby={`lg-tab-${tab}`}>
-      {tab === 'today' && (
-        <StaleNotice open={todayLoaded && todayStale}>
-          Couldn't refresh today's games, so these may be out of date. Trying again every 30 seconds.
-        </StaleNotice>
-      )}
       {panelLoading ? (
         <ContentSkeleton variant="games" count={6} label={TAB_TEXT[tab].loading} />
       ) : panelFailed ? (

@@ -44,7 +44,7 @@ function PRAStat({ label, value, tone }) {
   );
 }
 
-function PRACard({ player, stale, onPlayerClick }) {
+function PRACard({ player, onPlayerClick }) {
   const [totalRef, total] = useCountUp(player.pra, { duration: 1200 });
   const share = value => `${player.pra > 0 ? (100 * value) / player.pra : 0}%`;
   return (
@@ -64,7 +64,6 @@ function PRACard({ player, stale, onPlayerClick }) {
           </button>
         </h3>
         <p className="hm-best-meta">{player.team} · {player.position} · vs {player.opponent} · {formatPraGameDate(player.game_date)}</p>
-        {stale && <p className="hm-best-meta">Couldn't check the latest games, so this may be out of date.</p>}
       </div>
       <div className="hm-best-line">
         <dl className="hm-best-stats">
@@ -98,7 +97,7 @@ function WeeklyBest({ onPlayerClick, onContentChange }) {
         if (!response.ok) throw new Error(`Weekly best failed with ${response.status}`);
         return response.json();
       })
-      .then(payload => ({ loading: false, failed: false, player: extractWeeklyPraPlayer(payload), stale: Boolean(payload?.stale) }))
+      .then(payload => ({ loading: false, failed: false, player: extractWeeklyPraPlayer(payload) }))
       .catch(error => {
         if (!controller.signal.aborted) console.error('Weekly best fetch failed', error);
         return { loading: false, failed: true, player: null };
@@ -119,7 +118,7 @@ function WeeklyBest({ onPlayerClick, onContentChange }) {
   const praPlayer = state.player;
   if (state.loading) return <div className="hm-card hm-best hm-skeleton" aria-hidden="true" />;
   if (state.failed) return <ModuleNote onRetry={retry}>Couldn't load this week's best line.</ModuleNote>;
-  return <>{praPlayer && <PRACard player={praPlayer} stale={state.stale} onPlayerClick={onPlayerClick} />}</>;
+  return <>{praPlayer && <PRACard player={praPlayer} onPlayerClick={onPlayerClick} />}</>;
 }
 
 // `games` comes from useHomeGames. favourites is empty for signed-out visitors.

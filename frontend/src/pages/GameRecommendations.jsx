@@ -109,7 +109,7 @@ export default function GameRecommendations() {
         {showPicks && (
           <StaleNotice open={Boolean(outage)} busy={retrying} onRetry={retry}>
             {outage?.savedAt
-              ? `Couldn't load the latest picks. These are from ${formatSavedAt(outage.savedAt)} and may be out of date.`
+              ? `Showing picks from ${formatSavedAt(outage.savedAt)}.`
               : `Couldn't load those picks. These are for ${formatSlateDate(data.date || data.slate_date)}.`}
           </StaleNotice>
         )}
