@@ -116,7 +116,7 @@ Court-Vision/
 |   |-- tests/                 Frontend behavior and source-contract tests
 |   `-- package.json
 |-- docs/                      Frontend redesign briefs and reference material
-|-- .github/workflows/         Daily statistics and prediction refresh
+|-- .github/workflows/         Tests, daily statistics and prediction refresh
 |-- start_app.sh               Combined macOS/Linux development launcher
 `-- start_app.bat              Combined Windows development launcher
 ```
@@ -201,6 +201,8 @@ Backend, from `backend/`:
 ```
 
 The automated tests use synthetic fixtures and mocked responses; they do not require network access or modify the production datasets.
+
+`.github/workflows/tests.yml` runs all of the above on every pull request and every push to `main`.
 
 ## Model evaluation and maintenance
 
