@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
+import AuthMessage from "../components/AuthMessage";
+import AuthSubmit from "../components/AuthSubmit";
 import { enterDelay } from "../utils/scrollReveal";
 import { isAuthenticated, login } from "../utils/auth";
 
@@ -16,6 +18,7 @@ const Login = () => {
   });
 
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -23,21 +26,19 @@ const Login = () => {
       ...formData,
       [e.target.name]: e.target.value,
     });
-    setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
     setLoading(true);
 
     const result = await login(formData.email, formData.password);
 
-    setLoading(false);
-
     if (result.success) {
       navigate(redirectTo, { replace: true });
     } else {
+      setLoading(false);
+      setAttempt(attempt + 1);
       setError(result.message || "Login failed. Please try again.");
     }
   };
@@ -66,7 +67,7 @@ const Login = () => {
               onChange={handleChange}
               required
               placeholder="Enter your email"
-              disabled={loading}
+              readOnly={loading}
             />
           </div>
           <div className="auth-field">
@@ -80,25 +81,17 @@ const Login = () => {
               onChange={handleChange}
               required
               placeholder="Enter your password"
-              disabled={loading}
+              readOnly={loading}
             />
           </div>
           <Link to="/forgot-password" state={{ from: redirectTo }} className="auth-link auth-forgot">
             Forgot password?
           </Link>
           {location.state?.passwordReset && !error && (
-            <div className="auth-notice" role="status">
-              Password changed. Log in with your new one.
-            </div>
+            <AuthMessage tone="notice">Password changed. Log in with your new one.</AuthMessage>
           )}
-          {error && (
-            <div className="auth-error" role="alert">
-              {error}
-            </div>
-          )}
-          <button type="submit" className="auth-submit" disabled={loading}>
-            {loading ? "LOGGING IN..." : "LOGIN"}
-          </button>
+          {error && <AuthMessage tone="error" attempt={attempt}>{error}</AuthMessage>}
+          <AuthSubmit loading={loading} busyLabel="LOGGING IN...">LOGIN</AuthSubmit>
         </form>
         <div className="auth-footer" data-enter style={enterDelay(4)}>
           {!isAuthenticated() && <p>

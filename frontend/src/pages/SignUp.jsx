@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
+import AuthMessage from "../components/AuthMessage";
+import AuthSubmit from "../components/AuthSubmit";
 import { enterDelay } from "../utils/scrollReveal";
 import { signup } from "../utils/auth";
 
@@ -28,6 +30,7 @@ const SignUp = () => {
 
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [submitError, setSubmitError] = useState("");
 
   const handleChange = (e) => {
@@ -74,7 +77,6 @@ const SignUp = () => {
     }
 
     setErrors(newErrors);
-    setSubmitError("");
     // Send keyboard and screen-reader users to the first field that needs fixing.
     const firstInvalid = FIELDS.find(({ name }) => newErrors[name]);
     if (firstInvalid) document.getElementById(firstInvalid.name)?.focus();
@@ -88,7 +90,6 @@ const SignUp = () => {
     }
 
     setLoading(true);
-    setSubmitError("");
 
     const result = await signup(
       formData.firstName,
@@ -97,11 +98,11 @@ const SignUp = () => {
       formData.password
     );
 
-    setLoading(false);
-
     if (result.success) {
       navigate(redirectTo, { replace: true });
     } else {
+      setLoading(false);
+      setAttempt(attempt + 1);
       setSubmitError(result.message || "Failed to create account. Please try again.");
     }
   };
@@ -133,19 +134,13 @@ const SignUp = () => {
                 placeholder={placeholder}
                 aria-invalid={Boolean(errors[name])}
                 aria-describedby={errors[name] ? `${name}-error` : undefined}
-                disabled={loading}
+                readOnly={loading}
               />
               {errors[name] && <span className="auth-field-error" id={`${name}-error`}>{errors[name]}</span>}
             </div>
           ))}
-          {submitError && (
-            <div className="auth-error" role="alert">
-              {submitError}
-            </div>
-          )}
-          <button type="submit" className="auth-submit" disabled={loading}>
-            {loading ? "CREATING ACCOUNT..." : "CREATE ACCOUNT"}
-          </button>
+          {submitError && <AuthMessage tone="error" attempt={attempt}>{submitError}</AuthMessage>}
+          <AuthSubmit loading={loading} busyLabel="CREATING ACCOUNT...">CREATE ACCOUNT</AuthSubmit>
         </form>
         <div className="auth-footer" data-enter style={enterDelay(4)}>
           <p>

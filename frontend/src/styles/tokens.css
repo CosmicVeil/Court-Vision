@@ -163,6 +163,8 @@ html[data-motion-ready] [data-reveal] {
 /* Shared motion vocabulary. Pages choose where to use these; durations come from the tokens. */
 @keyframes rise { from { opacity: 0; translate: 0 1.5rem; } }
 @keyframes tick-in { from { opacity: 0; translate: 0 .6em; } }
+@keyframes message-open { from { opacity: 0; grid-template-rows: 0fr; margin-top: calc(var(--space) * -4); } to { grid-template-rows: 1fr; } }
+@keyframes message-text { from { opacity: .6; } }
 @keyframes appear { from { opacity: 0; scale: .6; } }
 @keyframes float { to { translate: 0 -.5rem; } }
 @keyframes marquee { to { translate: -50% 0; } }

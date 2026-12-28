@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import "./Auth.css";
+import AuthMessage from "../components/AuthMessage";
+import AuthSubmit from "../components/AuthSubmit";
 import { enterDelay } from "../utils/scrollReveal";
 import { checkAuth, resetPassword } from "../utils/auth";
 import { clearResetToken, takeResetToken } from "../utils/resetToken";
@@ -15,6 +17,7 @@ const ResetForm = ({ token }) => {
   const [formData, setFormData] = useState({ password: "", confirmPassword: "" });
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
 
   // False once this form is gone (another link was opened, or the page was left): a late answer must
@@ -37,7 +40,6 @@ const ResetForm = ({ token }) => {
     if (formData.password.trim().length < 6) newErrors.password = "Password must be at least 6 characters";
     if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = "Passwords do not match";
     setErrors(newErrors);
-    setSubmitError("");
     const firstInvalid = FIELDS.find(({ name }) => newErrors[name]);
     if (firstInvalid) {
       document.getElementById(firstInvalid.name)?.focus();
@@ -54,6 +56,7 @@ const ResetForm = ({ token }) => {
       if (isOpen.current) navigate("/login", { replace: true, state: { passwordReset: true } });
     } else {
       setLoading(false);
+      setAttempt(attempt + 1);
       setSubmitError(result.message || "Couldn't change your password. Please try again.");
     }
   };
@@ -74,19 +77,13 @@ const ResetForm = ({ token }) => {
             placeholder={placeholder}
             aria-invalid={Boolean(errors[name])}
             aria-describedby={errors[name] ? `${name}-error` : undefined}
-            disabled={loading}
+            readOnly={loading}
           />
           {errors[name] && <span className="auth-field-error" id={`${name}-error`}>{errors[name]}</span>}
         </div>
       ))}
-      {submitError && (
-        <div className="auth-error" role="alert">
-          {submitError}
-        </div>
-      )}
-      <button type="submit" className="auth-submit" disabled={loading}>
-        {loading ? "SAVING..." : "CHANGE PASSWORD"}
-      </button>
+      {submitError && <AuthMessage tone="error" attempt={attempt}>{submitError}</AuthMessage>}
+      <AuthSubmit loading={loading} busyLabel="SAVING...">CHANGE PASSWORD</AuthSubmit>
     </form>
   );
 };

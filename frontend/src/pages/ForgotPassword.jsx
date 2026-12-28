@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import "./Auth.css";
+import AuthMessage from "../components/AuthMessage";
+import AuthSubmit from "../components/AuthSubmit";
 import { enterDelay } from "../utils/scrollReveal";
 import { requestPasswordReset } from "../utils/auth";
 
@@ -8,18 +10,19 @@ const ForgotPassword = () => {
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [sentTo, setSentTo] = useState("");
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setSentTo("");
     setLoading(true);
     const result = await requestPasswordReset(email);
     setLoading(false);
-    if (result.success) setSentTo(email.trim());
-    else setError(result.message || "Couldn't send the link. Please try again.");
+    // The last answer stays up until this one, so asking again doesn't blink.
+    setAttempt(attempt + 1);
+    setSentTo(result.success ? email.trim() : "");
+    setError(result.success ? "" : result.message || "Couldn't send the link. Please try again.");
   };
 
   return (
@@ -43,27 +46,21 @@ const ForgotPassword = () => {
               name="email"
               autoComplete="email"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setError(""); }}
+              onChange={(e) => setEmail(e.target.value)}
               required
               placeholder="Enter your email"
-              disabled={loading}
+              readOnly={loading}
             />
           </div>
           {/* Never says whether the account exists: that would let anyone check who has one. */}
           {sentTo && (
-            <div className="auth-notice" role="status">
+            <AuthMessage tone="notice" attempt={attempt}>
               If {sentTo} has an account, a reset link is on its way. It works for 30 minutes. If nothing
               arrives, check your spam folder and that the email is typed exactly as you signed up with it.
-            </div>
+            </AuthMessage>
           )}
-          {error && (
-            <div className="auth-error" role="alert">
-              {error}
-            </div>
-          )}
-          <button type="submit" className="auth-submit" disabled={loading}>
-            {loading ? "SENDING..." : "SEND RESET LINK"}
-          </button>
+          {error && <AuthMessage tone="error" attempt={attempt}>{error}</AuthMessage>}
+          <AuthSubmit loading={loading} busyLabel="SENDING...">SEND RESET LINK</AuthSubmit>
         </form>
         <div className="auth-footer" data-enter style={enterDelay(4)}>
           <Link to="/login" state={{ from: location.state?.from || "/" }} className="auth-link">
