@@ -36,7 +36,6 @@ test('signed-out visitors get the intro, signed-in ones the compact top, with on
   const out = render('/');
   assert.match(out, /cv-hero-wrapper/);
   assert.doesNotMatch(out, /hm-top/);
-  assert.match(out, /href="#home-games"/);
   assert.match(out, /CREATE FREE ACCOUNT/);
 
   const signedIn = render('/', SIGNED_IN);

@@ -366,6 +366,10 @@ class GamePredictionRouteTests(unittest.TestCase):
         cache_patch = patch.object(state, 'current_game_predictions', side_effect=lambda: self.cache)
         cache_patch.start()
         self.addCleanup(cache_patch.stop)
+        # The routes re-check the live injury report, which would otherwise be fetched from ESPN.
+        injuries_patch = patch('app.services.injuries.get_injuries', return_value={})
+        injuries_patch.start()
+        self.addCleanup(injuries_patch.stop)
 
     def _signed_in(self):
         self.conn.execute.return_value.fetchone.return_value = {'user_id': 7}
