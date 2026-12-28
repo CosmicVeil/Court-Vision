@@ -704,7 +704,8 @@ class AutoArchiveTests(unittest.TestCase):
     def test_today_route_hands_games_to_archive(self):
         client = create_app(load_data=False).test_client()
         games = [{"gameId": "1", "status": 3}]
-        with patch.object(games_routes, "get_todays_games", return_value=games), \
+        slate = {"games": games, "stale": False, "updated_at": None}
+        with patch.object(games_routes, "get_todays_slate", return_value=slate), \
              patch.object(games_routes, "archive_finished_games") as archive:
             self.assertEqual(client.get("/api/games/today").status_code, 200)
         archive.assert_called_once_with(games)

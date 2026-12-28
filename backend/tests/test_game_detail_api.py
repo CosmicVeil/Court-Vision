@@ -58,6 +58,24 @@ class GameDetailApiTests(unittest.TestCase):
         self.assertEqual(response.get_json(), game)
         self.assertEqual(archived.call_args.args[1], 'old-1')
 
+    def test_espn_outage_still_finds_an_archived_game(self):
+        game = {'gameId': 'old-1', 'status': 3}
+        down = live_games.GamesUnavailable('ESPN is down')
+        with patch.object(self.module, 'get_todays_games', side_effect=down), \
+             patch.object(self.module, 'get_upcoming_games', side_effect=down), \
+             patch.object(self.module, '_archived_game', return_value=game):
+            response = self.client.get('/api/games/old-1')
+        self.assertEqual((response.status_code, response.get_json()), (200, game))
+
+    def test_espn_outage_does_not_claim_the_game_is_missing(self):
+        down = live_games.GamesUnavailable('ESPN is down')
+        for today, upcoming in ((down, [[]]), ([[]], down)):
+            with self.subTest(today=today, upcoming=upcoming), \
+                 patch.object(self.module, 'get_todays_games', side_effect=today), \
+                 patch.object(self.module, 'get_upcoming_games', side_effect=upcoming), \
+                 patch.object(self.module, '_archived_game', return_value=None):
+                self.assertEqual(self.client.get('/api/games/tonight').status_code, 500)
+
     def test_archive_outage_is_a_404_not_a_500(self):
         with patch.object(self.module, 'get_todays_games', return_value=[]), \
              patch.object(self.module, 'get_upcoming_games', return_value=[]), \

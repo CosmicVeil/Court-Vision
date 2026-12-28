@@ -5,6 +5,7 @@ import { buildApiUrl } from '../config/api';
 import { GameMatchup } from '../components/GameBoxScore';
 import { LIVE_GAMES_REFRESH_MS, STATUS_LIVE, getGameDetailPath } from '../utils/liveGames';
 import { buildPastGamesEndpoint, buildUpcomingGamesEndpoint, normalizeUpcomingGamesPage, UPCOMING_GAMES_PAGE_SIZE } from '../utils/upcomingGamesPagination';
+import { GamesError, StaleGamesNotice } from '../components/GamesOutage';
 import HeroOrbit from '../components/HeroOrbit';
 import LiveTicker from '../components/LiveTicker';
 import Pagination from '../components/Pagination';
@@ -19,9 +20,12 @@ import './LiveGames.css';
 
 const GAME_STATUS_ORDER = { 2: 0, 1: 1, 3: 2 };
 const TAB_TEXT = {
-  today: { loading: 'LOADING REAL-TIME SLATE...', empty: 'NO LIVE GAMES SCHEDULED TODAY' },
-  upcoming: { loading: 'LOADING UPCOMING SCHEDULE...', empty: 'NO UPCOMING GAMES FOUND' },
-  past: { loading: 'LOADING PAST GAMES...', empty: 'NO PAST GAMES FOUND' },
+  today: { loading: 'LOADING REAL-TIME SLATE...', empty: 'NO LIVE GAMES SCHEDULED TODAY',
+    error: "COULDN'T LOAD TODAY'S GAMES", errorHint: 'There may still be games on. We keep trying every 30 seconds.' },
+  upcoming: { loading: 'LOADING UPCOMING SCHEDULE...', empty: 'NO UPCOMING GAMES FOUND',
+    error: "COULDN'T LOAD UPCOMING GAMES", errorHint: 'The schedule is not answering. We keep trying every 30 seconds.' },
+  past: { loading: 'LOADING PAST GAMES...', empty: 'NO PAST GAMES FOUND',
+    error: "COULDN'T LOAD PAST GAMES", errorHint: 'Past results are not answering right now.' },
 };
 
 function GameCard({ game, index, scoreChanges }) {
@@ -47,38 +51,57 @@ function GameCard({ game, index, scoreChanges }) {
 
 export default function LiveGames() {
   const [todayGames, setTodayGames] = useState([]);
-  const [upcomingGames, setUpcomingGames] = useState([]);
+  // The latest request for today's games failed, or the API could only repeat its last good answer.
+  const [todayStale, setTodayStale] = useState(false);
+  const [todayLoading, setTodayLoading] = useState(false);
+  // `page` is the page these games belong to; null until one has loaded.
+  const [upcoming, setUpcoming] = useState({ games: [], totalGames: 0, totalPages: 1, page: null });
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState('today');
   const [lastUpdated, setLastUpdated] = useState(null);
   const [upcomingPage, setUpcomingPage] = useState(1);
-  const [upcomingTotalPages, setUpcomingTotalPages] = useState(1);
-  const [upcomingTotalGames, setUpcomingTotalGames] = useState(0);
   const [upcomingLoading, setUpcomingLoading] = useState(false);
-  const [upcomingReady, setUpcomingReady] = useState(false);
-  const [past, setPast] = useState({ games: [], totalGames: 0, totalPages: 1 });
+  const [upcomingFailed, setUpcomingFailed] = useState(false);
+  const [past, setPast] = useState({ games: [], totalGames: 0, totalPages: 1, page: null });
   const [pastPage, setPastPage] = useState(1);
   const [pastLoading, setPastLoading] = useState(false);
-  const [pastReady, setPastReady] = useState(false);
+  const [pastFailed, setPastFailed] = useState(false);
+  const [pastAttempt, setPastAttempt] = useState(0);
   const [scoreChanges, setScoreChanges] = useState({});
   const previousTodayRef = useRef([]);
+  // Refreshes can overlap when the API is slow. An answer older than one already shown is dropped.
+  const requestRef = useRef({ sent: 0, today: 0, upcoming: 0 });
   const heroRef = useRef(null);
 
   const fetchGames = useCallback(async () => {
     setUpcomingLoading(true);
+    setTodayLoading(true);
+    const request = ++requestRef.current.sent;
+    const isOutdated = list => {
+      if (request < requestRef.current[list]) return true;
+      requestRef.current[list] = request;
+      return false;
+    };
     const fetchToday = async () => {
       try {
         const response = await fetch(buildApiUrl('games/today'));
         if (!response.ok) throw new Error('Unable to load today\'s games');
         const data = await response.json();
-        const nextToday = data.games || [];
+        if (!Array.isArray(data.games)) throw new Error('Unexpected games response');
+        if (isOutdated('today')) return;
+        const nextToday = data.games;
         setScoreChanges(getScoreChanges(previousTodayRef.current, nextToday));
         previousTodayRef.current = nextToday;
         setTodayGames(nextToday);
-        setLastUpdated(new Date());
+        setTodayStale(Boolean(data.stale));
+        // Repeated scores keep the time they are from, so "last sync" stays true.
+        setLastUpdated(data.stale && data.updated_at ? new Date(data.updated_at) : new Date());
       } catch (error) {
         console.error('Failed to fetch today\'s games', error);
+        if (isOutdated('today')) return;
+        setTodayStale(true);
       }
+      setTodayLoading(false);
       // Today's slate shows as soon as it settles; it never waits for the upcoming schedule.
       setLoading(false);
     };
@@ -86,15 +109,16 @@ export default function LiveGames() {
       try {
         const response = await fetch(buildApiUrl(buildUpcomingGamesEndpoint(upcomingPage)));
         if (!response.ok) throw new Error('Unable to load upcoming games');
-        const upcoming = normalizeUpcomingGamesPage(await response.json());
-        setUpcomingGames(upcoming.games);
-        setUpcomingTotalGames(upcoming.totalGames);
-        setUpcomingTotalPages(upcoming.totalPages);
-        if (upcoming.page !== upcomingPage) setUpcomingPage(upcoming.page);
+        const next = normalizeUpcomingGamesPage(await response.json());
+        if (isOutdated('upcoming')) return;
+        setUpcoming(next);
+        setUpcomingFailed(false);
+        if (next.page !== upcomingPage) setUpcomingPage(next.page);
       } catch (error) {
         console.error('Failed to fetch upcoming games', error);
+        if (isOutdated('upcoming')) return;
+        setUpcomingFailed(true);
       }
-      setUpcomingReady(true);
       setUpcomingLoading(false);
     };
     await Promise.all([fetchToday(), fetchUpcoming()]);
@@ -114,27 +138,38 @@ export default function LiveGames() {
         const page = normalizeUpcomingGamesPage(await response.json());
         if (stale) return;
         setPast(page);
+        setPastFailed(false);
         if (page.page !== pastPage) setPastPage(page.page);
       } catch (error) {
         console.error('Failed to fetch past games', error);
+        if (stale) return;
+        setPastFailed(true);
       }
-      if (stale) return;
-      setPastReady(true);
       setPastLoading(false);
     };
     fetchPast();
     return () => { stale = true; };
-  }, [pastPage]);
+  }, [pastPage, pastAttempt]);
 
   const liveGames = todayGames.filter(game => Number(game.status) === STATUS_LIVE);
   const displayToday = [...todayGames].sort(
     (a, b) => (GAME_STATUS_ORDER[a.status] ?? 3) - (GAME_STATUS_ORDER[b.status] ?? 3),
   );
-  const games = tab === 'today' ? displayToday : tab === 'upcoming' ? upcomingGames : past.games;
+  const games = tab === 'today' ? displayToday : tab === 'upcoming' ? upcoming.games : past.games;
+  const upcomingTotalGames = upcoming.totalGames;
+  const todayLoaded = lastUpdated !== null;
   // Each tab waits only for its own first response.
-  const panelLoading = tab === 'today' ? loading : tab === 'upcoming' ? !upcomingReady : !pastReady;
-  const stats = getLiveGamesStats({ todayGames, upcomingTotalGames, lastUpdated, loading, upcomingLoading: !upcomingReady });
-  const revealKey = `${tab}:${upcomingPage}:${loading}:${panelLoading}:${games.map(g => g.gameId).join(',')}`;
+  const panelLoading = tab === 'today' ? loading
+    : tab === 'upcoming' ? upcoming.page === null && !upcomingFailed : past.page === null && !pastFailed;
+  // An error replaces the list only when there is nothing right to show: today's games never loaded,
+  // or the page asked for is not the one on screen. Games that did load stay up.
+  const panelFailed = tab === 'today' ? !todayLoaded && todayStale
+    : tab === 'upcoming' ? upcomingFailed && upcoming.page !== upcomingPage : pastFailed && past.page !== pastPage;
+  const retry = tab === 'past' ? () => setPastAttempt(count => count + 1) : fetchGames;
+  const retrying = { today: todayLoading, upcoming: upcomingLoading, past: pastLoading }[tab];
+  // Counts that never loaded stay a dash: 0 would claim there are no games.
+  const stats = getLiveGamesStats({ todayGames, upcomingTotalGames, lastUpdated, loading: !todayLoaded, upcomingLoading: upcoming.page === null });
+  const revealKey = `${tab}:${upcomingPage}:${loading}:${panelLoading}:${panelFailed}:${games.map(g => g.gameId).join(',')}`;
 
   return <div className="lg-page lg-live-page">
     <section className="lg-hero" ref={heroRef}>
@@ -172,8 +207,11 @@ export default function LiveGames() {
       ]} />
     {!loading && tab === 'today' && <LiveTicker games={displayToday} />}
     <div className="lg-content" id="lg-panel" role="tabpanel" aria-labelledby={`lg-tab-${tab}`}>
+      {tab === 'today' && <StaleGamesNotice open={todayLoaded && todayStale} />}
       {panelLoading ? (
         <ContentSkeleton variant="games" count={6} label={TAB_TEXT[tab].loading} />
+      ) : panelFailed ? (
+        <GamesError key={tab} title={TAB_TEXT[tab].error} busy={retrying} onRetry={retry}>{TAB_TEXT[tab].errorHint}</GamesError>
       ) : games.length === 0 ? (
         <div className="no-games">
           {tab === 'today' && <div className="trend-empty-radar" data-defer style={{ margin: '0 auto 1.5rem' }}><div className="trend-empty-dot" /></div>}
@@ -186,31 +224,30 @@ export default function LiveGames() {
           )}
         </div>
       ) : (
-        <>
-          <div className="games-grid">{games.map((game, index) => <GameCard key={game.gameId} game={game} index={index} scoreChanges={scoreChanges[game.gameId]} />)}</div>
-          {tab === 'upcoming' && (
-            <Pagination
-              page={upcomingPage}
-              totalPages={upcomingTotalPages}
-              totalItems={upcomingTotalGames}
-              pageSize={UPCOMING_GAMES_PAGE_SIZE}
-              itemLabel="games"
-              loading={upcomingLoading}
-              onPageChange={setUpcomingPage}
-            />
-          )}
-          {tab === 'past' && (
-            <Pagination
-              page={pastPage}
-              totalPages={past.totalPages}
-              totalItems={past.totalGames}
-              pageSize={UPCOMING_GAMES_PAGE_SIZE}
-              itemLabel="games"
-              loading={pastLoading}
-              onPageChange={setPastPage}
-            />
-          )}
-        </>
+        <div className="games-grid">{games.map((game, index) => <GameCard key={game.gameId} game={game} index={index} scoreChanges={scoreChanges[game.gameId]} />)}</div>
+      )}
+      {/* Outside the list, so a page that fails to load still has its way back. */}
+      {tab === 'upcoming' && upcoming.games.length > 0 && (
+        <Pagination
+          page={upcomingPage}
+          totalPages={upcoming.totalPages}
+          totalItems={upcomingTotalGames}
+          pageSize={UPCOMING_GAMES_PAGE_SIZE}
+          itemLabel="games"
+          loading={upcomingLoading}
+          onPageChange={setUpcomingPage}
+        />
+      )}
+      {tab === 'past' && past.games.length > 0 && (
+        <Pagination
+          page={pastPage}
+          totalPages={past.totalPages}
+          totalItems={past.totalGames}
+          pageSize={UPCOMING_GAMES_PAGE_SIZE}
+          itemLabel="games"
+          loading={pastLoading}
+          onPageChange={setPastPage}
+        />
       )}
     </div>
     <ScrollReveal scanKey={revealKey} />

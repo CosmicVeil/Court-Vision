@@ -6,7 +6,9 @@ from app import db, state
 from app.api.helpers import request_weights, season_fantasy
 from app.services import game_archive
 from app.services.game_archive import archive_finished_games
-from app.services.live_games import attach_rosters, get_playbyplay, get_todays_games, get_upcoming_games
+from app.services.live_games import (
+    GamesUnavailable, attach_rosters, get_playbyplay, get_todays_games, get_todays_slate, get_upcoming_games,
+)
 from app.utils.fantasy import fantasy_points, is_default
 from app.utils.player_names import normalize_player_name
 
@@ -58,9 +60,11 @@ def _rescored(games, weights):
 @bp.route('/today', methods=['GET'])
 def get_today_games():
     try:
-        games = get_todays_games(state.nba_data, state.live_team_rows)
+        slate = get_todays_slate(state.nba_data, state.live_team_rows)
+        games = slate['games']
         archive_finished_games(games)
-        return jsonify({'games': _rescored(games, request_weights()), 'count': len(games)}), 200
+        return jsonify({'games': _rescored(games, request_weights()), 'count': len(games),
+                        'stale': slate['stale'], 'updated_at': slate['updated_at']}), 200
     except Exception as e:
         print(f"Error fetching today's games: {e}")
         return jsonify({'error': 'Failed to fetch games', 'games': []}), 500
@@ -125,16 +129,27 @@ def get_game_playbyplay(game_id):
 @bp.route('/<string:game_id>', methods=['GET'])
 def get_game_detail(game_id):
     try:
-        games = get_todays_games(state.nba_data, state.live_team_rows)
-        game = next((g for g in games if str(g.get('gameId')) == game_id), None)
+        # One list failing must not hide a game that another one has.
+        outage = None
+        game = None
+        try:
+            games = get_todays_games(state.nba_data, state.live_team_rows)
+            game = next((g for g in games if str(g.get('gameId')) == game_id), None)
+        except GamesUnavailable as e:
+            outage = e
         if not game:
-            upcoming_games = get_upcoming_games()
-            game = next((g for g in upcoming_games if str(g.get('gameId')) == game_id), None)
+            try:
+                game = next((g for g in get_upcoming_games() if str(g.get('gameId')) == game_id), None)
+            except GamesUnavailable as e:
+                outage = e
             if game:
                 attach_rosters([game], state.nba_data)
         if not game:
             # Not on today's slate or the schedule: it may be a finished game from an earlier day.
             game = _archived_game(game_id)
+        if not game and outage:
+            # It may well exist: a list that could hold it did not load.
+            raise outage
         if not game:
             return jsonify({'error': 'Game not found'}), 404
         return jsonify(_rescored([game], request_weights())[0]), 200
