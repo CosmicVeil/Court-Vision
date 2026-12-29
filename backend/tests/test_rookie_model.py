@@ -9,6 +9,8 @@ import pandas as pd
 
 from app.ml.nba_ai_system import TARGET_SPECS
 from experiments.rookies.dataset import PRESEASON_FEATURES, TARGETS, build_features, rookie_targets
+from experiments.rookies.euroleague import COLUMNS as EUROLEAGUE_COLUMNS
+from experiments.rookies.euroleague import LEVEL, add_euroleague, match, parse
 from experiments.rookies.evaluate import walk_forward
 from experiments.rookies.models import after_games, average_rookie, clamp, preseason, rest_of_season
 from experiments.rookies.nba_games import RENAME, build_context, early_and_rest, team_situation
@@ -76,6 +78,30 @@ class FeatureTests(unittest.TestCase):
         row = {spec["last_column"]: 1.0 for spec in TARGET_SPECS}
         seasons = {2024: [{**row, "NBA_PLAYER_ID": 1, "GAMES_PLAYED_LAST": 70}, {**row, "GAMES_PLAYED_LAST": 0}]}
         self.assertEqual(rookie_targets(seasons)["nba_id"].tolist(), [1])
+
+
+class EuroleagueTests(unittest.TestCase):
+    def setUp(self):
+        self.players = make_players().assign(birth_date=["2003-05-01", "2002-05-01"])
+        stats = {"gamesPlayed": 30, "minutesPlayed": 600, "pointsScored": 300, "totalRebounds": 90}
+        player = {"code": "P1", "name": "PRO, OVERSEAS", "age": 20, "team": {"name": "Madrid"}}
+        blank = {name: 0 for name in EUROLEAGUE_COLUMNS}
+        payload = {"players": [{**blank, **stats, "player": player}]}
+        self.seasons = pd.concat([parse(payload, "E", 2022), parse(payload, "E", 2023).assign(points=900)])
+
+    def test_only_seasons_before_the_nba_debut_are_used(self):
+        self.assertEqual(match(self.players, self.seasons)["season"].tolist(), [2023])
+
+    def test_same_name_with_another_birth_year_is_not_matched(self):
+        older = self.players.assign(birth_date="1985-05-01")
+        self.assertTrue(match(older, self.seasons).empty)
+
+    def test_fills_only_players_without_college_stats(self):
+        before = build_features(self.players, make_college())
+        after = add_euroleague(before, self.players, self.seasons).set_index("nba_id")
+        self.assertAlmostEqual(after.loc[2, "points_per40"], 300 * 40 / 600 * LEVEL)
+        self.assertEqual(after["has_euroleague"].to_dict(), {1: 0, 2: 1})
+        self.assertEqual(after.loc[1, "college_ppg"], 20)
 
 
 class NbaGamesTests(unittest.TestCase):

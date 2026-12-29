@@ -7,6 +7,7 @@ Every class is predicted by a model trained only on earlier classes. Run from ba
 import argparse
 import pickle
 from functools import partial
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -15,7 +16,8 @@ from sklearn.metrics import r2_score
 from sklearn.preprocessing import StandardScaler
 
 from app.ml.nba_ai_system import TARGET_SPECS, NBAAISystem, _build_xgboost_model, target_baseline
-from experiments.rookies.dataset import DATA_PATH, FEATURES, TARGETS, load_dataset
+from experiments.rookies.dataset import DATA_PATH, FEATURES, PRESEASON_FEATURES, TARGETS, load_dataset
+from experiments.rookies.euroleague import FILE_NAME, add_euroleague
 from experiments.rookies.models import (
     after_games, average_rookie, clamp, first_games_average, preseason, rest_of_season,
 )
@@ -107,6 +109,19 @@ def report(rookies, seasons, classes, jobs):
         show(f"Rest of the season after {count} games: {len(tested)} rookies", scores)
 
 
+def compare_euroleague(rookies, players, seasons, classes, jobs):
+    """Pre-season model with and without EuroLeague stats, on the rookies who have them."""
+    filled = add_euroleague(rookies, players, seasons)
+    tested, without = walk_forward(filled.assign(**rookies.set_index("nba_id").reindex(filled["nba_id"])[
+        list(PRESEASON_FEATURES)].reset_index(drop=True)), preseason, classes, jobs)
+    _, with_stats = walk_forward(
+        filled, partial(preseason, features=(*PRESEASON_FEATURES, "has_euroleague")), classes, jobs)
+    came = (tested["has_euroleague"] == 1).to_numpy()
+    actual = tested[list(TARGETS)].to_numpy(float)[came]
+    show(f"EuroLeague or EuroCup before the NBA: {came.sum()} rookies",
+         {"without EuroLeague stats": score(actual, without[came]), "with them": score(actual, with_stats[came])})
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", required=True, help="folder with the three rookies_*.csv files")
@@ -114,9 +129,14 @@ def main(argv=None):
                         help="rookie classes to test on, by ending year of their first season")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--predict", help="write pre-season predictions for the class with no NBA season yet here")
+    parser.add_argument("--euroleague-dir", help="private folder with the EuroLeague file: only test whether it helps")
     args = parser.parse_args(argv)
 
     rookies = load_dataset(args.data_dir)
+    if args.euroleague_dir:
+        compare_euroleague(rookies, pd.read_csv(Path(args.data_dir) / "rookies_players.csv"),
+                           pd.read_csv(Path(args.euroleague_dir) / FILE_NAME), args.classes, args.jobs)
+        return
     with open(DATA_PATH, "rb") as handle:
         seasons = pickle.load(handle)
     report(rookies, seasons, args.classes, args.jobs)

@@ -62,6 +62,22 @@ less, so the same miss in points explains less about who is better than whom.
 | Update after 5 games | 0.90 | yes, as its own model |
 | Update after 10 games | 0.92 | yes, as its own model |
 
+## EuroLeague stats (separate private test)
+`euroleague.py` downloads EuroLeague and EuroCup season totals once, and `evaluate --euroleague-dir <folder>`
+tests whether they help. The normal run and `--predict` never use them. For rookies with no college stats, they fill
+the college columns, with counting stats scaled by 1.4. Average error on the rookies who played there:
+
+| Classes | Rookies | PPG without / with | APG | 3P% | Seven counting stats |
+|---|---|---|---|---|---|
+| 2013-2020 (method chosen here) | 100 | 2.03 / 1.83 | 0.61 / 0.49 | 10.6 / 8.7 | 10% lower |
+| 2021-2026 | 39 | 2.98 / 2.93 | 0.90 / 0.67 | 9.5 / 7.7 | 8% lower |
+
+Over all 608 rookies of 2021-2026 the change is too small to measure.
+
+Source: [euroleague.net](https://www.euroleaguebasketball.net). Its [terms](https://id.euroleague.net/terms) allow private,
+non-commercial use with credit, and bar fantasy games and regularly updated databases without consent. The data
+file must stay out of this public repository, and nothing built from it may go on the site without permission.
+
 ## What limits the rest
 - **Playing time.** Minutes are the largest counting-stat gap before the season, and points follow minutes.
 - **Few shots.** A rookie with 20+ games takes a median of 46 free throws and 90 threes. Luck alone would then make a perfect model miss by about 6 points on each.
