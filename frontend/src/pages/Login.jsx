@@ -51,11 +51,8 @@ const Login = () => {
           <h1 className="auth-title" data-slot="display-heading" data-enter style={enterDelay(1)}>
             Log <span className="text-ember">in</span>
           </h1>
-          <p className="auth-lead" data-slot="lead" data-enter style={enterDelay(2)}>
-            Sign in to keep your saved players in sync.
-          </p>
         </header>
-        <form className="auth-form" data-enter style={enterDelay(3)} onSubmit={handleSubmit}>
+        <form className="auth-form" data-enter style={enterDelay(2)} onSubmit={handleSubmit}>
           <div className="auth-field">
             <label htmlFor="email">EMAIL</label>
             <input
@@ -93,7 +90,7 @@ const Login = () => {
           {error && <AuthMessage tone="error" attempt={attempt}>{error}</AuthMessage>}
           <AuthSubmit loading={loading} busyLabel="LOGGING IN...">LOGIN</AuthSubmit>
         </form>
-        <div className="auth-footer" data-enter style={enterDelay(4)}>
+        <div className="auth-footer" data-enter style={enterDelay(3)}>
           {!isAuthenticated() && <p>
             Don't have an account?{" "}
             <Link to="/create-account" state={{ from: redirectTo }} className="auth-link">

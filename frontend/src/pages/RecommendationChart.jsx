@@ -101,42 +101,24 @@ const RecommendationChart = () => {
     const lastKey = `${stat}_LAST`;
     const improvementKey = `${stat}_IMPROVEMENT`;
 
-    const getStatWording = (statType) => {
+    const getStatTitle = (statType) => {
         switch (statType?.toUpperCase()) {
             case 'PPG':
-                return {
-                    title: "Scoring Outbreaks",
-                    desc: "AI-identified offensive weapons projected to make massive leaps in their scoring output next season."
-                };
+                return "Scoring Outbreaks";
             case 'APG':
-                return {
-                    title: "Playmaking Visionaries",
-                    desc: "Breakout hubs and distributors forecasted to dramatically boost their playmaking footprint."
-                };
+                return "Playmaking Visionaries";
             case 'RPG':
-                return {
-                    title: "Glass Dominators",
-                    desc: "Physical forces projected to exert total glass supremacy and record-shattering rebound climbs."
-                };
+                return "Glass Dominators";
             case 'FANTASY':
-                return {
-                    title: "Fantasy Risers",
-                    desc: "Players projected to add the most FanDuel fantasy points per game, counting every stat they fill."
-                };
+                return "Fantasy Risers";
             case 'PRA':
-                return {
-                    title: "All-Around Virtuosos",
-                    desc: "Elite multifaceted athletes projected to elevate their complete Points, Rebounds, and Assists footprint."
-                };
+                return "All-Around Virtuosos";
             default:
-                return {
-                    title: "AI Breakout Indexes",
-                    desc: "Top AI-identified breakout candidates across all primary categories."
-                };
+                return "AI Breakout Indexes";
         }
     };
 
-    const wording = getStatWording(stat);
+    const title = getStatTitle(stat);
 
     return (
         <div className="recommendations-wrapper">
@@ -146,11 +128,8 @@ const RecommendationChart = () => {
                     <span className="cv-section-badge">AI SPOTLIGHT</span>
                 </div>
                 <h1 className="recommendations-title">
-                    {wording.title.toUpperCase()}
+                    {title.toUpperCase()}
                 </h1>
-                <p className="recommendations-subtitle">
-                    {wording.desc}
-                </p>
             </header>
 
             <div className="recommendations-content">

@@ -18,8 +18,7 @@ export default function HomeReportCard({ onContentChange }) {
 
   if (!highlights) return null;
   return (
-    <HomeModule name="report-card" title={`${highlights.season} report card`} quiet
-      lead="How this season's projections compare with the games played so far.">
+    <HomeModule name="report-card" title={`${highlights.season} report card`} quiet>
       <div className="model-accuracy-block" data-reveal>
         <div className="model-accuracy">
           <div className="model-accuracy-copy">

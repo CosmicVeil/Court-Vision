@@ -92,7 +92,7 @@ test("recommendations include the biggest predicted fantasy points jump", () => 
   assert.match(radar, /\{ stat: 'FANTASY', name: 'FPTS', role: 'Fantasy Riser' \}/, "a fourth spotlight card");
   assert.match(radar, /if \(!player\) return null;/, "no fallback player for fantasy, so the card waits for data");
   assert.match(radar, /link: '\/recommendations\/FANTASY'/, "an insight card links to the full list");
-  assert.match(chart, /case 'FANTASY':[\s\S]*?title: "Fantasy Risers"/);
+  assert.match(chart, /case 'FANTASY':\s*return "Fantasy Risers"/);
   assert.match(chart, /const statLabel = stat === 'FANTASY' \? 'FPTS' : stat;/);
   assert.match(chart, /Current \{statLabel\}/);
   assert.match(chart, /\{fantasy && stat !== 'FANTASY' && \(/, "no duplicate FPTS row on the fantasy list");

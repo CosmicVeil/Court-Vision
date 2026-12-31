@@ -198,7 +198,6 @@ const Standings = () => {
       eyebrow="LEAGUE STANDINGS"
       title="NBA"
       accent="Standings"
-      lead="All 30 teams ranked by conference, with playoff and play-in seeding"
       stats={[
         { key: 'teams', label: 'Teams', value: data ? '30' : '–' },
         { key: 'season', label: 'Season', value: data?.season_label || (activeSeason ? seasonLabel(activeSeason) : '–') },

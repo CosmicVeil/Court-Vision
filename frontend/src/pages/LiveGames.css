@@ -31,14 +31,6 @@
   line-height: 1.08;
 }
 
-.lg-subtitle {
-  color: var(--color-stone, var(--text-secondary));
-  font-size: clamp(15px, 1.8vw, 17px);
-  max-width: 650px;
-  margin: 0 auto 20px;
-  line-height: 1.6;
-}
-
 .last-updated {
   display: inline-flex;
   align-items: center;

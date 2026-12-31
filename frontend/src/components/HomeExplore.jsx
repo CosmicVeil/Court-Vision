@@ -16,20 +16,20 @@ const ICONS = {
 
 // needsAccount: the page shows signed-out visitors a sign-in card, so the link says so first.
 const LINKS = [
-  { to: '/games', label: 'Games', text: 'Live scores, the schedule and box scores', icon: 'games' },
-  { to: '/stats', label: 'Player stats', text: 'Season averages for every player', icon: 'stats' },
-  { to: '/standings', label: 'Standings', text: 'Where every team stands', icon: 'standings' },
-  { to: '/predictions', label: 'Season predictions', text: 'Projected averages for this season', icon: 'season' },
-  { to: '/predictions/games', label: 'Next-game projections', text: 'Projected stat lines, game by game', icon: 'nextGame' },
-  { to: '/recommendations', label: 'Breakout picks', text: 'Players our model expects to improve most', icon: 'breakout', needsAccount: true },
-  { to: '/favourites', label: 'Favourites', text: 'The players you save, in one place', icon: 'favourites', needsAccount: true },
+  { to: '/games', label: 'Games', icon: 'games' },
+  { to: '/stats', label: 'Player stats', icon: 'stats' },
+  { to: '/standings', label: 'Standings', icon: 'standings' },
+  { to: '/predictions', label: 'Season predictions', icon: 'season' },
+  { to: '/predictions/games', label: 'Next-game projections', icon: 'nextGame' },
+  { to: '/recommendations', label: 'Breakout picks', icon: 'breakout', needsAccount: true },
+  { to: '/favourites', label: 'Favourites', icon: 'favourites', needsAccount: true },
 ];
 
 export default function HomeExplore({ isLoggedIn }) {
   return (
     <HomeModule name="explore" title="Explore CourtVision" quiet>
       <ul className="hm-explore" data-defer>
-        {LINKS.map(({ to, label, text, icon, needsAccount }, index) => (
+        {LINKS.map(({ to, label, icon, needsAccount }, index) => (
           <li key={to} data-reveal style={{ '--reveal-delay': getRevealDelay(index) }}>
             <TiltCard className="hm-tile">
               <span className="hm-tile-icon" aria-hidden="true">
@@ -40,7 +40,6 @@ export default function HomeExplore({ isLoggedIn }) {
                   <Link to={to} className="hm-open hm-explore-link">{label}</Link>
                   {needsAccount && !isLoggedIn && <span className="hm-explore-tag">Free account</span>}
                 </span>
-                <span className="hm-explore-text">{text}</span>
               </span>
               <span className="hm-tile-arrow" aria-hidden="true">→</span>
             </TiltCard>

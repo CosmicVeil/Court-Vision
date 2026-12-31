@@ -30,8 +30,7 @@ const NotFound = () => {
           OUT OF <span className="text-ember">BOUNDS</span>
         </h1>
         <p className="notfound-description" data-slot="lead" data-enter style={enterDelay(3)}>
-          The page or play you were looking for doesn't exist on the court.
-          The possession has turned over.
+          This page doesn't exist.
         </p>
 
         {/* Links, not buttons: each one goes to a page, so it can be opened in a new tab. */}

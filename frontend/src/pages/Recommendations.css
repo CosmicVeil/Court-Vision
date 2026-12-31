@@ -59,12 +59,6 @@
   text-transform: none;
   letter-spacing: 0.5px;
   color: var(--text-primary);
-  margin-bottom: 6px;
-}
-
-.spotlight-subheading {
-  font-size: 14px;
-  color: var(--color-stone, var(--text-secondary));
   margin-bottom: 28px;
 }
 
@@ -270,7 +264,7 @@
   letter-spacing: 0.5px;
   color: var(--text-primary);
   text-align: center;
-  margin-bottom: 6px;
+  margin-bottom: 36px;
 }
 
 .section-description {
@@ -338,13 +332,6 @@
   color: var(--text-primary);
   margin: 0 0 8px;
   text-transform: none;
-}
-
-.recommendation-reason {
-  color: var(--color-stone, var(--text-secondary));
-  font-size: 13.5px;
-  line-height: 1.5;
-  margin-bottom: 14px;
 }
 
 .insight-details {

@@ -197,7 +197,6 @@ const Stats = () => {
       eyebrow="PLAYER DATABASE"
       title="Player"
       accent="Stats"
-      lead="Browse and analyze comprehensive player performance metrics, season averages, and AI projections"
       stats={getStatsHeroStats({
         ready: !error && (!loading || players.length > 0),
         total: totalPlayers, year: selectedYear, former: selectedStatus === 'former', sort: sortBy, order: sortOrder, page: currentPage, totalPages,

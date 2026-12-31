@@ -59,11 +59,7 @@ function HomeContent({ isLoggedIn, games }) {
       {/* One closing CTA for everyone; only the account link depends on login state. */}
       <section className="home-section home-cta" aria-labelledby="home-cta-title">
         <div className="hm-inner">
-          <SectionHead
-            id="home-cta-title"
-            title="Ready to go deeper?"
-            lead="Live box scores, multi-season player stats, season projections and next-game predictions, all in one place."
-          />
+          <SectionHead id="home-cta-title" title="Ready to go deeper?" />
           {/* No data-reveal: the last row of the page can't scroll up into the reveal zone, so it would stay hidden. */}
           <div className="home-cta-actions">
             <Link to="/stats" className="cta-button primary large">START ANALYZING</Link>

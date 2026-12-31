@@ -23,14 +23,14 @@ const Favourites = () => {
     navigate(playerPath(player), { state: { player } });
   };
 
-  const hero = (lead, stats) => (
-    <PageHero eyebrow="PLAYER ROSTER" title="Saved" accent="Favourites" lead={lead} stats={stats} />
+  const hero = stats => (
+    <PageHero eyebrow="PLAYER ROSTER" title="Saved" accent="Favourites" stats={stats} />
   );
 
   if (status === 'signed-out') {
     return (
       <div className="favourites-wrapper">
-        {hero('Track and manage your personalized player watchlist')}
+        {hero()}
         <div className="empty-state is-locked" data-enter style={enterDelay(1)}>
           <div className="empty-icon-wrapper">
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--color-ember-orange, #ff6436)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -55,7 +55,7 @@ const Favourites = () => {
   // arrive and they rise in (it never hides content that is on screen at mount).
   return (
     <div className="favourites-wrapper">
-      {hero('Your personalized watchlist of tracked NBA athletes', getFavouritesHeroStats({ ready: !loading && !failed, favorites }))}
+      {hero(getFavouritesHeroStats({ ready: !loading && !failed, favorites }))}
 
       {loading ? (
         <ContentSkeleton count={3} label="Loading favorites…" />
@@ -75,10 +75,6 @@ const Favourites = () => {
         </div>
       ) : (
         <div className="favourites-content">
-          <p className="info-text" data-enter style={enterDelay(1)}>
-            Click the FAVORITED button to remove a player from favorites
-          </p>
-
           <div className="pc-grid">
             {favorites.map((player, index) => {
               const { main, extra } = getFavouriteCardStats(player);

@@ -13,16 +13,6 @@
   font-family: var(--font-body, 'Inter', sans-serif);
 }
 
-.info-text {
-  margin: 0 0 24px;
-  text-align: center;
-  font-family: var(--font-mono, monospace);
-  font-size: 11px;
-  color: var(--color-stone, var(--text-secondary));
-  letter-spacing: 0;
-  text-transform: none;
-}
-
 /* ---------- Card extras ----------
    Cards are the shared PlayerCard (PlayerCard.css); these style what Favourites passes in as
    children: the height/weight line and the trend tiles. */

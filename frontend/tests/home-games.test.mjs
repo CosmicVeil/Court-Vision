@@ -125,15 +125,9 @@ test('a schedule with entries the cards cannot read is an error to retry, not a 
   }
 });
 
-test("the games lead explains the order when favourites' teams changed it, and only then", () => {
+test('the games section has a line under its title only when there are no games today', () => {
   const games = [game('1', 'AAA', 'BBB', 1), game('2', 'CCC', 'DDD', 1)];
-  const lead = (favourites, status = 'today', slate = games) =>
-    renderComponent(HomeGames, { games: { status, games: slate }, favourites }).replaceAll('&#x27;', "'");
-  const usual = /Scores and tip-off times, live games first\./;
-  assert.match(lead([{ id: 1, team: 'DDD' }]), /Live games first, then your favourites' teams\./);
-  assert.match(lead([{ id: 1, team: 'DDD' }], 'upcoming'), /No games today\. Here is what comes next, your favourites' teams first\./);
-  for (const favourites of [[], [{ id: 1, team: 'ZZZ' }], [{ id: 1, team: 'AAA' }]]) {
-    assert.match(lead(favourites), usual);
-    assert.match(lead(favourites, 'upcoming'), /Here is what comes next\./);
-  }
+  const render = status => renderComponent(HomeGames, { games: { status, games }, favourites: [{ id: 1, team: 'DDD' }] });
+  assert.doesNotMatch(render('today'), /home-section-lead/);
+  assert.match(render('upcoming'), /home-section-lead[^>]*>No games today\.</);
 });
