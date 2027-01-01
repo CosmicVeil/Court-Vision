@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import test from 'node:test';
+import { loadFrontendModule, renderComponent } from './render-helpers.mjs';
 import { readSource } from './helpers.mjs';
 
 const helperUrl = new URL('../src/utils/seasonSoFar.js', import.meta.url);
@@ -84,6 +85,10 @@ test('Recommendations adds the so-far row and preserves improvement calculations
 });
 
 test('missing age shows a dash on the player page and is hidden in search results', () => {
-  assert.match(readSource('PlayerProfile.jsx'), /<strong>Age:<\/strong> \{player\.age \?\? '–'\}/);
+  const { default: Profile } = loadFrontendModule('src/components/PlayerProfile.jsx');
+  for (const age of [undefined, null, 0]) {
+    const html = renderComponent(Profile, { player: { name: 'Test Player', age }, tab: 'current' });
+    assert.match(html, /<strong>Age:<\/strong> –/);
+  }
   assert.match(readSource('PlayerSearch.jsx'), /\{player\.age != null && ` · Age \$\{player\.age\}`\}/);
 });

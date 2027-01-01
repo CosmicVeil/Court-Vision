@@ -24,6 +24,8 @@ export function PlayerPageContent({ status, player, tab, onTabChange, returnTo, 
             <div className="search-spinner" />
             <p>Loading player…</p>
           </div>
+        ) : status === 'error' ? (
+          <div className="pp-empty" role="alert">Unable to load this player. Please try again.</div>
         ) : (
           <div className="pp-empty">
             <h1 className="pp-empty-title">Player not found</h1>
@@ -50,7 +52,7 @@ function PlayerPageBody() {
     const controller = new AbortController();
     fetchPlayerPage({ playerId, name, hint }, controller.signal)
       .then(player => setResult({ status: player ? 'ready' : 'missing', player }))
-      .catch(error => { if (error.name !== 'AbortError') setResult({ status: 'missing', player: null }); });
+      .catch(error => { if (error.name !== 'AbortError') setResult({ status: 'error', player: null }); });
     return () => controller.abort();
   }, [playerId, name, hint]);
 

@@ -95,6 +95,10 @@ p { text-wrap: pretty; }
   transition-delay: 150ms;
 }
 
+/* Keep layout positions for the reorder animation, but never show the old
+   server page beneath new sort controls. */
+[data-results][aria-busy="true"].pc-grid > * { visibility: hidden; }
+
 /* One line with a reserved width, so "Updating…" and "583 players" don't shift the sort bar. */
 [data-slot="results-status"] {
   min-width: 14ch;

@@ -3,7 +3,7 @@ import { PREDICTION_GROUPS } from '../config/predictionStats';
 import { getStatDelta } from '../utils/playerCard';
 import './PlayerPredictionGrid.css';
 
-const formatValue = (value) => (Number(value) || 0).toFixed(1);
+const formatValue = (value) => value == null || !Number.isFinite(Number(value)) ? '–' : Number(value).toFixed(1);
 const BADGE_ARROWS = { up: '↗', down: '↘', flat: '→' };
 
 // groups: the season model's stats by default; the Game projections tab passes GAME_PREDICTION_GROUPS.
@@ -20,7 +20,7 @@ const PlayerPredictionGrid = ({ currentStats = {}, predictionStats = {}, groups 
             const hasCurrent = currentStats?.[stat.key] != null;
             const predicted = predictionStats?.[stat.key];
             // Same delta as the prediction cards: the signed change in the stat's own units.
-            const delta = hasCurrent ? getStatDelta(currentStats[stat.key], predicted) : null;
+            const delta = hasCurrent && predicted != null ? getStatDelta(currentStats[stat.key], predicted) : null;
             const changeSuffix = stat.changeUnit === 'pp' ? ' pp' : '';
 
             return (

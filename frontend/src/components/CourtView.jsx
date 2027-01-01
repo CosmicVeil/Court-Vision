@@ -79,6 +79,8 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
 
   const fetchPlays = useCallback(async (background = false) => {
     if (isScheduled) { setLoading(false); return; }
+    // A poll must not abort the initial load and leave its spinner running.
+    if (background && requestRef.current) return;
     requestRef.current?.abort();
     const controller = new AbortController();
     requestRef.current = controller;
@@ -88,6 +90,7 @@ export default function CourtView({ gameId, status, teams: fallbackTeams, game, 
       const response = await fetch(buildApiUrl(`games/${encodeURIComponent(gameId)}/playbyplay${query}`), { signal: controller.signal });
       if (!response.ok) throw new Error('Unable to load play-by-play');
       const next = await response.json();
+      if (controller.signal.aborted) return;
       setData(next);
       setError(null);
     } catch (reason) {
