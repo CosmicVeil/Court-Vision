@@ -1,10 +1,11 @@
 import ResultRegion from '../components/ResultRegion';
 import LockIcon from '../components/LockIcon';
 import ContentSkeleton from '../components/ContentSkeleton';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import GameMatchup from '../components/GameMatchup';
 import InjuryBadge from '../components/InjuryBadge';
+import { OutageError, StaleNotice } from '../components/Outage';
 import PlayerHeadshot from '../components/PlayerHeadshot';
 import PillNav from '../components/PillNav';
 import PredictionModeToggle from '../components/PredictionModeToggle';
@@ -12,8 +13,9 @@ import StaleSlateNotice from '../components/StaleSlateNotice';
 import TiltCard from '../components/TiltCard';
 import { GAME_PICK_KINDS, GAME_PICK_STATS, gameStat } from '../config/gamePredictionStats';
 import { buildApiUrl } from '../config/api';
-import { authHeaders, expireSession, getAuthToken, isAuthenticated } from '../utils/auth';
+import { authHeaders, expireSession, getAuthToken, isAuthenticated, isCurrentSession } from '../utils/auth';
 import { formatSlateDate, formatTipoff, getDayTabs, getPickLine } from '../utils/gamePredictions';
+import { formatSavedAt, getSavedAnswer, saveAnswer } from '../utils/lastAnswer';
 import { playerPath } from '../utils/playerPage';
 import { enterDelay } from '../utils/scrollReveal';
 import './Recommendations.css';
@@ -26,9 +28,14 @@ export default function GameRecommendations() {
   const [loading, setLoading] = useState(true);
   const [needsAuth, setNeedsAuth] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  // null when the last request worked, else { savedAt }: when the saved picks on screen are from, if they are.
+  const [outage, setOutage] = useState(null);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [stat, setStat] = useState('pts');
   // '' = the nearest day, which the API picks; picks compare players within one night.
   const [day, setDay] = useState('');
+  const dataRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,19 +49,40 @@ export default function GameRecommendations() {
           setNeedsAuth(true);
           return;
         }
-        if (response.status === 503) {
+        const body = await response.json();
+        if (controller.signal.aborted) return;
+        // The API's own 503 means there are no picks yet; a 503 from the host in front of it is an outage.
+        if (response.status === 503 && body.error) {
           setUnavailable(true);
+          setOutage(null);
           return;
         }
-        if (response.ok) {
-          const body = await response.json();
-          if (!controller.signal.aborted) setData(body);
-        }
+        if (!response.ok || !body.recommendations) throw new Error(`Game picks failed with ${response.status}`);
+        // Only the nearest day: a later one would open on the wrong night.
+        if (!day && isCurrentSession(token)) saveAnswer('game-picks', body);
+        setData(body);
+        setUnavailable(false);
+        setOutage(null);
       })
-      .catch(err => { if (!controller.signal.aborted) console.error('Error fetching game picks', err); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        console.error('Error fetching game picks', err);
+        // Picks already on screen stay; otherwise the last ones this account loaded here.
+        const saved = dataRef.current ? null : getSavedAnswer('game-picks');
+        if (saved) setData(saved.data);
+        setUnavailable(false);
+        setOutage(shown => ({ savedAt: saved?.savedAt ?? shown?.savedAt ?? null }));
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        setRetrying(false);
+      });
     return () => controller.abort();
-  }, [day]);
+  }, [day, attempt]);
+
+  useEffect(() => { dataRef.current = data; }, [data]);
+  const retry = () => { setRetrying(true); setAttempt(count => count + 1); };
 
   const unit = gameStat(stat).unit;
   const showPicks = !loading && Boolean(data) && !needsAuth && !unavailable;
@@ -76,7 +104,15 @@ export default function GameRecommendations() {
       </header>
 
       <div className="recommendations-content">
-        {data && <StaleSlateNotice data={data} />}
+        {/* Saved picks carry an old answer to "is this slate over?", so only a fresh answer is asked. */}
+        {data && !outage && <StaleSlateNotice data={data} />}
+        {showPicks && (
+          <StaleNotice open={Boolean(outage)} busy={retrying} onRetry={retry}>
+            {outage?.savedAt
+              ? `Showing picks from ${formatSavedAt(outage.savedAt)}.`
+              : `Couldn't load those picks. These are for ${formatSlateDate(data.date || data.slate_date)}.`}
+          </StaleNotice>
+        )}
         {/* Signed-out visitors always get the sign-in card, so only show the tabs while loading if
             they will still be there afterwards; otherwise the layout jumps when the 401 arrives. */}
         {showPicks && data.slate_dates?.length > 1 && (
@@ -104,6 +140,10 @@ export default function GameRecommendations() {
               </Link>
             </div>
           </div>
+        ) : outage && !data ? (
+          <OutageError title="Couldn't load the game picks" busy={retrying} onRetry={retry}>
+            Our predictions aren't answering right now.
+          </OutageError>
         ) : unavailable || !data ? (
           <p className="gr-empty">
             Per-game picks are not available right now. They are rebuilt every morning for the next day with games.

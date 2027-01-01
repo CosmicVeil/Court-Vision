@@ -89,9 +89,8 @@ test('recommendation cards show the NBA.com PLAYER_ID the API now adds to each r
   // Top-20 page: every row comes from the API, so every card has a photo slot.
   assert.match(readSource('RecommendationChart.jsx'),
     /<div className="rec-who">\s*<PlayerHeadshot playerId=\{player\.PLAYER_ID\} name=\{player\.PLAYER_NAME\} className="rec-photo" \/>\s*<h3 className="insight-title">/);
-  // Spotlight: the built-in fallback players carry no ID, so they get no slot.
   assert.match(readSource('Recommendations.jsx'),
-    /\{player\.PLAYER_ID !== undefined && \(\s*<PlayerHeadshot playerId=\{player\.PLAYER_ID\} name=\{player\.PLAYER_NAME\} className="rec-photo" \/>/);
+    /<PlayerHeadshot playerId=\{player\.PLAYER_ID\} name=\{player\.PLAYER_NAME\} className="rec-photo" \/>/);
   const css = readFrontend('src/pages/Recommendations.css');
   assert.match(css, /\.rec-photo \{ --headshot-size: 52px; \}/);
   assert.match(css, /@media \(max-width: 560px\) \{\s*\.rec-photo \{ --headshot-size: 44px; \}/);

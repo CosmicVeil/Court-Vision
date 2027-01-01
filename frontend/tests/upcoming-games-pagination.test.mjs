@@ -88,9 +88,8 @@ test("Today's slate stops loading when its own request settles, without waiting 
   assert.match(fetchToday, /catch \(error\) \{[^}]*\}[\s\S]*setLoading\(false\);\s*\};\s*$/);
   assert.equal(liveGamesSource.match(/setLoading\(false\)/g).length, 1, "nothing after Promise.all clears it");
   // Each tab shows its own spinner; the upcoming tab's is tied to the first upcoming response.
-  assert.match(liveGamesSource, /const panelLoading = tab === 'today' \? loading : tab === 'upcoming' \? !upcomingReady : !pastReady;/);
+  assert.match(liveGamesSource, /const panelLoading = tab === 'today' \? loading\s*: tab === 'upcoming' \? upcoming\.page === null && !upcomingFailed : past\.page === null && !pastFailed;/);
   assert.match(liveGamesSource, /\{panelLoading \? \(/);
-  assert.match(liveGamesSource, /setUpcomingReady\(true\);/);
 });
 
 test("past games endpoint requests the selected positive page", () => {
@@ -102,14 +101,14 @@ test("past games endpoint requests the selected positive page", () => {
 test("Past Games is a third tab with its own page, pager and spinner, outside the live refresh", () => {
   assert.match(liveGamesSource, /\{ id: 'past', label: <><span className="lg-tab-label">PAST GAMES<\/span>/);
   assert.match(liveGamesSource, /count-badge">\{past\.totalGames\}/);
-  assert.match(liveGamesSource, /tab === 'past' && \(\s*<Pagination\b[^>]*page=\{pastPage\}[^>]*loading=\{pastLoading\}[^>]*onPageChange=\{setPastPage\}/);
+  assert.match(liveGamesSource, /tab === 'past' && past\.games\.length > 0 && \(\s*<Pagination\b[^>]*page=\{pastPage\}[^>]*loading=\{pastLoading\}[^>]*onPageChange=\{setPastPage\}/);
   // Finished games never change: they are fetched per page, not by the 30-second fetchGames.
   const fetchGames = liveGamesSource.slice(
     liveGamesSource.indexOf("const fetchGames = useCallback"),
     liveGamesSource.indexOf("}, [upcomingPage]);"),
   );
   assert.doesNotMatch(fetchGames, /buildPastGamesEndpoint/);
-  assert.match(liveGamesSource, /buildApiUrl\(buildPastGamesEndpoint\(pastPage\)\)[\s\S]*\}, \[pastPage\]\);/);
+  assert.match(liveGamesSource, /buildApiUrl\(buildPastGamesEndpoint\(pastPage\)\)[\s\S]*\}, \[pastPage, pastAttempt\]\);/);
   // A slow response for a page the user already left must not overwrite the current one.
   assert.match(liveGamesSource, /if \(stale\) return;\s*setPast\(page\);/);
   assert.match(liveGamesSource, /return \(\) => \{ stale = true; \};/);

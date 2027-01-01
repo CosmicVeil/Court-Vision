@@ -12,6 +12,9 @@ const readItem = (key) => {
   }
 };
 
+// Written by lastAnswer.js. Account-only data, so it goes when the session does.
+export const LAST_ANSWERS_KEY = 'courtvision-last-answers';
+
 // `storage` events only reach other tabs, so changes made in this one are announced with our own.
 const AUTH_EVENT = 'courtvision-auth';
 const announceAuth = () => {
@@ -122,6 +125,7 @@ export const clearAuth = () => {
   try {
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
+    localStorage.removeItem(LAST_ANSWERS_KEY);
   } catch {
     // Blocked storage holds no session.
   }

@@ -72,18 +72,17 @@ class UpcomingGamesTests(unittest.TestCase):
         get.assert_not_called()
         self.assertEqual([g["gameId"] for g in cached], ["dec", "jan", "late"])
 
-    def test_failed_month_returns_empty_and_does_not_write_cache(self):
-        games, requested = self.fetch_with({"202612": {"events": [event("dec", "2026-12-23T00:30Z")]}})
-
-        self.assertEqual(games, [])
-        self.assertEqual(requested, ["202612", "202701"])
+    def test_failed_month_raises_and_does_not_write_cache(self):
+        with self.assertRaises(live_games.GamesUnavailable):
+            self.fetch_with({"202612": {"events": [event("dec", "2026-12-23T00:30Z")]}})
         self.assertFalse(os.path.exists(self.csv_path))
 
     def test_failure_keeps_previous_cache_file(self):
         with open(self.csv_path, "w") as handle:
             handle.write("old,cache\n")
 
-        self.fetch_with({})
+        with self.assertRaises(live_games.GamesUnavailable):
+            self.fetch_with({})
 
         with open(self.csv_path) as handle:
             self.assertEqual(handle.read(), "old,cache\n")
@@ -110,7 +109,8 @@ class TodaysDateTests(unittest.TestCase):
 
         live_games._cache.clear()
         with patch.object(live_games, "datetime", Clock), \
-             patch.object(live_games, "_get", return_value=None) as get:
+             patch.object(live_games, "_get", return_value=None) as get, \
+             self.assertRaises(live_games.GamesUnavailable):
             live_games.get_todays_games()
         return get.call_args.kwargs["params"]["dates"]
 

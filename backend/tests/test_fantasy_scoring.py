@@ -187,7 +187,7 @@ class ScoringHeaderRouteTests(SeasonRouteTestCase):
         roster = {'name': 'Test Player', 'season_fpts': 1.0}
         cached = [{'gameId': '1', 'players': {'home': [box], 'away': [roster]}}]
         snapshot = deepcopy(cached)
-        with patch.object(games_route, 'get_todays_games', return_value=cached), \
+        with patch.object(games_route, 'get_todays_slate', return_value=slate(cached)), \
              patch.object(games_route, 'archive_finished_games'):
             game = self.get_scored('/api/games/today', 'espn')['games'][0]
         self.assertEqual(game['players']['home'][0]['fpts'], 51.0)
@@ -201,11 +201,15 @@ class ScoringHeaderRouteTests(SeasonRouteTestCase):
         roster = {'personId': state.nba_data[0]['PLAYER_ID'], 'name': 'Renamed Player', 'season_fpts': 1.0}
         missing = {'personId': 999, 'name': 'Nobody', 'season_fpts': 1.0}
         cached = [{'gameId': '1', 'players': {'home': [roster, missing], 'away': []}}]
-        with patch.object(games_route, 'get_todays_games', return_value=cached), \
+        with patch.object(games_route, 'get_todays_slate', return_value=slate(cached)), \
              patch.object(games_route, 'archive_finished_games'):
             home = self.get_scored('/api/games/today', 'espn')['games'][0]['players']['home']
         self.assertEqual(home[0]['season_fpts'], 39.0)
         self.assertIsNone(home[1]['season_fpts'])
+
+
+def slate(games):
+    return {'games': games, 'stale': False, 'updated_at': None}
 
 
 class SetFantasyScoringTests(unittest.TestCase):

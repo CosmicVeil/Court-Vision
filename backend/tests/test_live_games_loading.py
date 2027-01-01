@@ -33,7 +33,7 @@ class TodaysGamesLoadingTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(live_games, "_cache", {}))
         self.enterContext(patch.object(live_games, "_WEEK_BOX_CACHE", {}))
-        self.enterContext(patch.object(live_games, "_last_today", {"date": None, "games": []}))
+        self.enterContext(patch.object(live_games, "_last_today", {"date": None, "games": [], "updated_at": None}))
         self.enterContext(patch.object(live_games, "_todays_date_str", return_value="20261109"))
         # Daytime by default, so results don't depend on the hour the tests run at.
         self.enterContext(patch.object(live_games, "_late_night_date_str", return_value=None))
@@ -115,18 +115,35 @@ class TodaysGamesLoadingTests(unittest.TestCase):
 
     def test_scoreboard_failure_serves_the_last_slate_from_the_same_day(self):
         self.fetch_with(lambda game_id, home, away: box(game_id))
-        good = live_games.get_todays_games()
+        good = live_games.get_todays_slate()
+        self.assertFalse(good["stale"])
 
         self.scoreboard.side_effect = lambda url, params=None: None
-        self.assertEqual(live_games.get_todays_games(), good)
+        # Marked stale, and still dated from when ESPN last answered.
+        self.assertEqual(live_games.get_todays_slate(), {**good, "stale": True})
 
         # A new Eastern day must not show yesterday's games.
         live_games._todays_date_str.return_value = "20261110"
+        with self.assertRaises(live_games.GamesUnavailable):
+            live_games.get_todays_slate()
+
+    def test_scoreboard_failure_with_no_earlier_slate_is_not_an_empty_day(self):
+        self.scoreboard.side_effect = lambda url, params=None: None
+        with self.assertRaises(live_games.GamesUnavailable):
+            live_games.get_todays_games()
+
+        self.scoreboard.side_effect = lambda url, params=None: {"events": []}
         self.assertEqual(live_games.get_todays_games(), [])
 
-    def test_scoreboard_failure_with_no_earlier_slate_returns_empty(self):
+    def test_today_route_reports_an_outage_and_a_day_without_games_differently(self):
+        client = create_app(load_data=False).test_client()
         self.scoreboard.side_effect = lambda url, params=None: None
-        self.assertEqual(live_games.get_todays_games(), [])
+        self.assertEqual(client.get("/api/games/today").status_code, 500)
+
+        self.scoreboard.side_effect = lambda url, params=None: {"events": []}
+        body = client.get("/api/games/today")
+        self.assertEqual(body.status_code, 200)
+        self.assertEqual((body.get_json()["games"], body.get_json()["stale"]), ([], False))
 
 
 class LateGamesTests(unittest.TestCase):
@@ -135,7 +152,7 @@ class LateGamesTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.object(live_games, "_cache", {}))
         self.enterContext(patch.object(live_games, "_WEEK_BOX_CACHE", {}))
-        self.enterContext(patch.object(live_games, "_last_today", {"date": None, "games": []}))
+        self.enterContext(patch.object(live_games, "_last_today", {"date": None, "games": [], "updated_at": None}))
         self.enterContext(patch.object(live_games, "_late_game_ids", set()))
         self.enterContext(patch.object(live_games, "_todays_date_str", return_value="20261110"))
         self.late_night = self.enterContext(

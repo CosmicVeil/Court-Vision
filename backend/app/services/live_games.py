@@ -117,14 +117,20 @@ BOXSCORE_WORKERS = 8
 _ET = ZoneInfo("America/New_York")
 _WEEK_BOX_CACHE: Dict[str, Dict] = {}
 _WEEK_DAY_CACHE: Dict[str, Dict] = {}
+# The last complete answer of get_weekly_top_pra(), served again if ESPN fails later that week.
+_last_weekly: Dict[str, Any] = {"result": None}
 _team_lock = threading.Lock()
 # The last slate get_todays_games() built, served again if ESPN's scoreboard fails.
-_last_today: Dict[str, Any] = {"date": None, "games": []}
+_last_today: Dict[str, Any] = {"date": None, "games": [], "updated_at": None}
 # A late tip-off runs past midnight Eastern, when "today" becomes a new date. Until this
 # hour, yesterday's scoreboard is still checked for games that have not finished.
 LATE_GAMES_UNTIL_HOUR = 6
 # Yesterday's games seen in progress after midnight; kept so one that ends stays on the slate.
 _late_game_ids: set = set()
+
+
+class GamesUnavailable(Exception):
+    """ESPN failed and there is nothing saved to show. An empty list always means "no games"."""
 
 
 def _get(url: str, params: Optional[Dict] = None, ttl: float = CACHE_TTL) -> Optional[Any]:
@@ -622,14 +628,20 @@ def _late_games() -> List[Dict]:
     return [game for game in games if game["gameId"] in _late_game_ids]
 
 
-def get_todays_games(nba_data: Optional[List[Dict]] = None,
-                     extra_team_rows: Optional[Dict[int, Dict]] = None) -> List[Dict]:
-    """Return today's games with live scores and player stats where available."""
+def get_todays_slate(nba_data: Optional[List[Dict]] = None,
+                     extra_team_rows: Optional[Dict[int, Dict]] = None) -> Dict:
+    """Today's games with live scores and player stats where available.
+
+    Returns {"games", "stale", "updated_at"}. stale means ESPN failed just now and these are the
+    last games it gave us today, at updated_at. Raises GamesUnavailable if there are none.
+    """
     date_key = _todays_date_str()
     data = _get(_SCOREBOARD, params={"dates": date_key})
     if not data:
-        # ESPN is down or slow: show the last slate built today rather than nothing.
-        return _last_today["games"] if _last_today["date"] == date_key else []
+        last = dict(_last_today)
+        if last["date"] != date_key:
+            raise GamesUnavailable("ESPN's scoreboard failed and no games are saved for today")
+        return {"games": last["games"], "stale": True, "updated_at": last["updated_at"]}
 
     games = _late_games() + [game for game in map(_parse_espn_game, data.get("events", [])) if game]
 
@@ -654,8 +666,15 @@ def get_todays_games(nba_data: Optional[List[Dict]] = None,
             game["players"]["home"] = _roster_from_pkl(home_tri, nba_data)
             game["players"]["away"] = _roster_from_pkl(away_tri, nba_data)
 
-    _last_today.update(date=date_key, games=games)
-    return games
+    updated_at = datetime.now(timezone.utc).isoformat()
+    _last_today.update(date=date_key, games=games, updated_at=updated_at)
+    return {"games": games, "stale": False, "updated_at": updated_at}
+
+
+def get_todays_games(nba_data: Optional[List[Dict]] = None,
+                     extra_team_rows: Optional[Dict[int, Dict]] = None) -> List[Dict]:
+    """Only the games of get_todays_slate(), for callers that don't show how fresh they are."""
+    return get_todays_slate(nba_data, extra_team_rows)["games"]
 
 
 # ---------------------------------------------------------------------------
@@ -1061,6 +1080,7 @@ def get_upcoming_games(days: int = 365, nba_data: Optional[List[Dict]] = None) -
 
     Without nba_data the games carry empty rosters; a caller that returns only a few of
     them should do that and call attach_rosters() on the ones it keeps.
+    Raises GamesUnavailable if ESPN fails and today's schedule is not cached.
     """
     cache_date = _todays_date_str()
     cached_games = _load_upcoming_csv(cache_date)
@@ -1071,7 +1091,7 @@ def get_upcoming_games(days: int = 365, nba_data: Optional[List[Dict]] = None) -
     upcoming = _fetch_upcoming_games(365, nba_data)
     if upcoming is None:
         # Don't cache a failure; the next request will retry ESPN.
-        return []
+        raise GamesUnavailable("ESPN's schedule failed and today's copy is not cached")
     _write_upcoming_csv(cache_date, upcoming)
     return attach_rosters(_filter_games_by_days(upcoming, days), nba_data)
 
@@ -1109,7 +1129,7 @@ def _weekly_events(day, today):
         return cached["events"]
     data = _get(_SCOREBOARD, params={"dates": date_key})
     if data is None:
-        return []
+        raise GamesUnavailable(f"ESPN's scoreboard failed for {date_key}")
     events = [event for event in data.get("events", []) if _is_started(event)]
     if day < today and all(event.get("status", {}).get("type", {}).get("state") != "in" for event in events):
         _WEEK_DAY_CACHE[date_key] = {"events": events}
@@ -1144,7 +1164,12 @@ def _game_boxscore(game: Dict, is_live: bool, live_ttl: float = LIVE_BOX_TTL):
 
 
 def get_weekly_top_pra(now=None) -> Dict:
-    """Return this Eastern calendar week's best single-game PRA performance."""
+    """Return this Eastern calendar week's best single-game PRA performance.
+
+    A missing day could hold the real best, so if ESPN fails this repeats the last complete answer
+    from the same week with "stale": True, or raises GamesUnavailable if there is none. A None
+    player always means nobody has played this week.
+    """
     if now is None:
         eastern_now = datetime.now(_ET)
     elif now.tzinfo is None:
@@ -1159,10 +1184,13 @@ def get_weekly_top_pra(now=None) -> Dict:
     }
     events = {}
     day = week_start
-    while day <= min(eastern_now.date(), week_end):
-        for event in _weekly_events(day, eastern_now.date()):
-            events[str(event.get("id", ""))] = (event, day)
-        day += timedelta(days=1)
+    try:
+        while day <= min(eastern_now.date(), week_end):
+            for event in _weekly_events(day, eastern_now.date()):
+                events[str(event.get("id", ""))] = (event, day)
+            day += timedelta(days=1)
+    except GamesUnavailable:
+        return _last_weekly_or_raise(result["week_start"])
 
     candidates = []
     for event, game_day in events.values():
@@ -1200,7 +1228,18 @@ def get_weekly_top_pra(now=None) -> Dict:
             candidates,
             key=lambda item: (-item[0]["pra"], item[1], item[0]["name"].casefold()),
         )[0]
+    elif any(event["status"]["type"].get("state") == "post" for event, _ in events.values()):
+        # A finished game always has a box score, so none at all means they failed to load.
+        return _last_weekly_or_raise(result["week_start"])
+    _last_weekly["result"] = result
     return result
+
+
+def _last_weekly_or_raise(week_start: str) -> Dict:
+    last = _last_weekly["result"]
+    if not last or last["week_start"] != week_start:
+        raise GamesUnavailable("ESPN failed and no best line is saved for this week")
+    return {**last, "stale": True}
 
 
 # ---------------------------------------------------------------------------
