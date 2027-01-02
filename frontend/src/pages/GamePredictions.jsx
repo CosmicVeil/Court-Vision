@@ -38,11 +38,10 @@ const LIST_ALLOWED = {
 const PAGE_SIZE = 12;
 
 export default function GamePredictions() {
-  const [query, updateQuery] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
+  const [query, updateQuery, { pending, loading, setLoading, searchDraft, setSearchDraft }] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
   const { q: searchTerm, team, game: gameId, day, sort: sortBy, order: sortOrder, page } = query;
-  const [searchDraft, setSearchDraft] = useState(searchTerm);
+
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [unavailable, setUnavailable] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
@@ -62,10 +61,14 @@ export default function GamePredictions() {
     if (day) params.append('date', day);
 
     setLoading(true);
+    setUnavailable(false);
+    setError(null);
     const token = getAuthToken();
     fetch(buildApiUrl(`game-predictions?${params}`), { signal: controller.signal, headers: authHeaders() })
       .then(async response => {
+        if (controller.signal.aborted) return;
         if (response.status === 503) {
+          setData(null);
           setUnavailable(true);
           return;
         }
@@ -78,17 +81,24 @@ export default function GamePredictions() {
         // A stored token the server rejected has expired: drop it and ask to sign in again.
         if (body.preview && expireSession(token)) setSessionExpired(true);
       })
-      .catch(err => { if (!controller.signal.aborted) setError(err.message); })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+      .catch(err => {
+        if (controller.signal.aborted) return;
+        setData(null);
+        setError(err.message);
+      })
+      .finally(() => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+      });
     return () => controller.abort();
-  }, [page, searchTerm, team, gameId, day, sortBy, sortOrder]);
+  }, [page, searchTerm, team, gameId, day, sortBy, sortOrder, setLoading]);
 
   const predictions = data?.predictions || [];
-  const games = data?.games || [];
   const slateDates = data?.slate_dates || [];
   const today = todayInEastern();
   // A day the cache no longer covers (it passed, or an old link) shows every day instead.
   const activeDay = slateDates.includes(day) ? day : '';
+  const games = (data?.date || '') === activeDay ? data?.games || [] : [];
   const dayGroups = groupGamesByDay(games, data?.slate_date);
   const totalPlayers = data?.pagination?.total || 0;
   const isPreview = data ? Boolean(data.preview) : !isAuthenticated();
@@ -120,12 +130,12 @@ export default function GamePredictions() {
         accent="projections"
         lead="Player projections based on recent form, rest, matchup odds and injuries."
         stats={getGamePredictionsHeroStats({
-          ready: Boolean(data) && !error, slateDate: data?.slate_date, slateDates, day: activeDay, games: games.length,
+          ready: !pending && Boolean(data) && !error && !unavailable, slateDate: data?.slate_date, slateDates, day: activeDay, games: games.length,
           total: totalPlayers, sort: sortBy, order: sortOrder,
         })}
       />
 
-      <StaleSlateNotice data={data} />
+      {!pending && !unavailable && !error && <StaleSlateNotice data={data} />}
 
       {slateDates.length > 1 && (
         <PillNav className="pm-toggle gp-day-tabs" tabClassName="pm-tab" label="Game day" idPrefix="gp-day"
@@ -200,16 +210,16 @@ export default function GamePredictions() {
           </button>
         </div>
         <span data-slot="results-status" role="status" data-numeric>
-          {loading ? 'Updating…' : `${totalPlayers} players`}
+          {loading ? 'Updating…' : error || unavailable ? '' : `${totalPlayers} players`}
         </span>
       </div>
 
-      {unavailable ? (
+      {pending || (loading && predictions.length === 0) ? (
+        <ContentSkeleton label="Loading game projections…" />
+      ) : unavailable ? (
         <div className="no-results">
           Per-game predictions are not available right now. They are rebuilt every morning for the next day with games.
         </div>
-      ) : loading && !data ? (
-        <ContentSkeleton label="Loading game projections…" />
       ) : error ? (
         <div className="error">Error: {error}</div>
       ) : predictions.length === 0 ? (

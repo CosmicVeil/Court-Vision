@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
 import { enterDelay } from "../utils/scrollReveal";
@@ -15,6 +15,8 @@ const FIELDS = [
 
 const SignUp = () => {
   const navigate = useNavigate();
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
   const location = useLocation();
   // Return to the page that prompted the sign-up, falling back to home.
   const redirectTo = location.state?.from || "/";
@@ -90,13 +92,17 @@ const SignUp = () => {
     setLoading(true);
     setSubmitError("");
 
+    const controller = new AbortController();
+    request.current = controller;
     const result = await signup(
       formData.firstName,
       formData.lastName,
       formData.email,
-      formData.password
+      formData.password,
+      controller.signal
     );
 
+    if (controller.signal.aborted) return;
     setLoading(false);
 
     if (result.success) {

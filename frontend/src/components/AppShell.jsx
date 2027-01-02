@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import useSession from '../hooks/useSession';
 import BackToTop from './BackToTop';
 import FavouritesNotice from './FavouritesNotice';
 import PageMeta from './PageMeta';
@@ -7,9 +8,10 @@ import SiteHeader from './SiteHeader';
 import { recordModuleOpen } from '../utils/homeModules';
 import { shouldResetScroll } from '../utils/scroll';
 
-// Layout route: draws what every page shares, then the matched page in <Outlet />.
 export default function AppShell() {
   const { pathname } = useLocation();
+  const { accountKey } = useSession();
+  const gated = /^\/(recommendations(?:\/|$)|players\/|games\/)/i.test(pathname);
   const navigationType = useNavigationType();
   const previousPathRef = useRef(pathname);
 
@@ -41,7 +43,8 @@ export default function AppShell() {
       <SiteHeader />
       {/* Where the skip link lands. Not the landmark: each page has its own <main> (App.jsx). */}
       <div id="main-content" ref={contentRef} tabIndex={-1}>
-        <Outlet />
+        {/* Reset page state before paint when the resource changes. Query-only tabs keep their state. */}
+        <Outlet key={gated ? JSON.stringify([pathname, accountKey]) : pathname} />
       </div>
       <BackToTop />
       <FavouritesNotice />

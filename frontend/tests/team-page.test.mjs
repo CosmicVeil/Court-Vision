@@ -611,7 +611,7 @@ test('team selection opens the player page with every roster stat in its placeho
   assert.deepEqual(buildPlayerFallback(state.player), {
     id: 2544, name: 'Test Player', team: 'LAL', position: 'F', age: 25,
     current_stats: { ppg: 22.26, rpg: 5.14, apg: 6.78, spg: 1.26, bpg: 0.84,
-      fg_pct: 45.67, fg3_pct: 37.84, ft_pct: 81.26, games_played: 12, tov: 0, mpg: 0 },
+      fg_pct: 45.67, fg3_pct: 37.84, ft_pct: 81.26, games_played: 12, tov: null, mpg: null },
     ml_stats: null, injury: null, history: {},
   });
   assert.equal(globalThis.fetch.mock.calls.length, 0, 'Team itself no longer fetches player details');

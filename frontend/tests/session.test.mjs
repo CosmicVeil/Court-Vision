@@ -64,7 +64,12 @@ for (const [name, url, { status, body }] of PAGES) {
     assert.equal(getAuthToken(), 'new');
   });
 
-  if (name !== 'Profile') {
+  if (name.includes('Recommendation')) {
+    test(`${name}: guests skip the account-only request`, async t => {
+      const ui = await open(t, null);
+      assert.equal(ui.requests.some(request => request.url.startsWith(url)), false);
+    });
+  } else if (name !== 'Profile') {
     test(`${name}: an answer to a signed-out request, after leaving the page, cannot undo the login`, async t => {
       const ui = await open(t, null);
       await ui.render(null);
@@ -425,4 +430,22 @@ test("Reset keeps another tab's opt-out, and an opt-out this tab could not save"
   storage.setItem = setItem;
   await ui.click(ui.button('Reset'));
   assert.equal(JSON.parse(storage.getItem(KEY)).personalized, false);
+});
+
+test('a late login or signup cannot start a session after leaving the form', async t => {
+  storageFor(t);
+  const controller = new AbortController();
+  // Even a transport that delivers success after cancellation cannot change the session.
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true, json: async () => ({ success: true, token: 'late', user }),
+  }));
+  const pending = login('a@example.test', 'test', controller.signal);
+  controller.abort();
+  assert.equal((await pending).success, false);
+  assert.equal(getAuthToken(), null);
+  const signupController = new AbortController();
+  const creation = signup('A', 'B', 'a@example.test', 'test', signupController.signal);
+  signupController.abort();
+  assert.equal((await creation).success, false);
+  assert.equal(getAuthToken(), null);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import PageHero from '../components/PageHero';
 import { API_ENDPOINTS, buildApiUrl } from '../config/api';
@@ -45,6 +45,7 @@ function AccountSettings({ user, onExpired }) {
   // Account deletion: a two-step control (reveal, then confirm with the password) so one stray
   // click can't erase an account. The server re-checks the password too.
   const navigate = useNavigate();
+  const isOpen = useRef(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteStatus, setDeleteStatus] = useState({ kind: 'idle', message: '' });
@@ -59,6 +60,7 @@ function AccountSettings({ user, onExpired }) {
   };
 
   useEffect(() => {
+    isOpen.current = true;
     const controller = new AbortController();
     (async () => {
       const token = getAuthToken();
@@ -68,6 +70,7 @@ function AccountSettings({ user, onExpired }) {
         if (response.status === 401) return endSession(token);
         if (!response.ok) throw new Error(`Status ${response.status}`);
         const data = await response.json();
+        if (controller.signal.aborted) return;
         if (!isCurrentSession(token)) return endSession(token);
         setPresets(data.presets || []);
         setChoice(data.scoring.preset);
@@ -78,7 +81,7 @@ function AccountSettings({ user, onExpired }) {
         if (err.name !== 'AbortError') setStatus({ kind: 'error', message: 'Could not load your settings.' });
       }
     })();
-    return () => controller.abort();
+    return () => { isOpen.current = false; controller.abort(); };
     // Once per account: AccountSettings is keyed by it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -156,7 +159,7 @@ function AccountSettings({ user, onExpired }) {
       if (getAccountKey() !== account) return;
       // Deleting an account ends all its sign-ins, so a newer token of the same person goes too.
       expireSession(getAuthToken());
-      navigate('/', { replace: true });
+      if (isOpen.current) navigate('/', { replace: true });
     } catch (err) {
       setDeleteStatus({ kind: 'error', message: err.message || 'Could not delete your account.' });
     }
@@ -196,6 +199,7 @@ function AccountSettings({ user, onExpired }) {
                     role="radio"
                     aria-checked={choice === preset.id}
                     className={`profile-preset ${choice === preset.id ? 'active' : ''}`}
+                    disabled={status.kind === 'saving'}
                     onClick={() => choosePreset(preset)}
                   >
                     <span className="profile-preset-name">
@@ -210,6 +214,7 @@ function AccountSettings({ user, onExpired }) {
                   role="radio"
                   aria-checked={choice === 'custom'}
                   className={`profile-preset ${choice === 'custom' ? 'active' : ''}`}
+                  disabled={status.kind === 'saving'}
                   onClick={chooseCustom}
                 >
                   <span className="profile-preset-name">Custom</span>
@@ -217,7 +222,7 @@ function AccountSettings({ user, onExpired }) {
                 </button>
               </div>
 
-              <fieldset className="profile-weights">
+              <fieldset className="profile-weights" disabled={status.kind === 'saving'}>
                 <legend>Points per stat{choice !== 'custom' && ' (edit any to switch to Custom)'}</legend>
                 {SCORING_STATS.map(({ key, label }) => (
                   <label key={key} className="profile-weight">

@@ -110,22 +110,22 @@ test('a network error on the id lookup also falls back to the name search', asyn
   assert.equal(await fetchPlayerPage({ playerId: '2544', hint: { name: 'Test Player' } }), match);
 });
 
-test('with no match the row itself becomes the profile', async t => {
+test('an unmatched box score supplies identity only', async t => {
   t.mock.method(globalThis, 'fetch', async url => (url.includes('search-all')
     ? jsonResponse(200, { players: [] }) : jsonResponse(404, {})));
   const player = await fetchPlayerPage({ playerId: '2544', hint: { id: 2544, name: 'Test Player', team: 'LAL', pts: 24 } });
   assert.equal(player.id, 2544);
   assert.equal(player.name, 'Test Player');
   assert.equal(player.team, 'LAL');
-  assert.equal(player.current_stats.ppg, 24);
+  assert.equal(player.current_stats, null);
 });
 
-test('a failed name search keeps the row as the profile, and with no row finds nothing', async t => {
+test('a failed search preserves identity with a row and reports an error without one', async t => {
   t.mock.method(globalThis, 'fetch', async () => jsonResponse(500, {}));
   const player = await fetchPlayerPage({ playerId: '2544', hint: { id: 2544, name: 'Test Player', pts: 24 } });
   assert.equal(player.name, 'Test Player');
-  assert.equal(player.current_stats.ppg, 24);
-  assert.equal(await fetchPlayerPage({ name: 'Test Player', hint: null }), null);
+  assert.equal(player.current_stats, null);
+  await assert.rejects(fetchPlayerPage({ name: 'Test Player', hint: null }), /Unable to load/);
 });
 
 // The rows each linking page actually hands over, with their stats under that page's own names.
@@ -152,16 +152,18 @@ test('when both lookups fail, every caller row keeps its own stats in the profil
   }
 });
 
-test('per-game model rows keep their last-10 averages when both lookups fail', async t => {
+test('last-10 averages never become current season stats after failures', async t => {
   t.mock.method(globalThis, 'fetch', async () => jsonResponse(500, {}));
   const row = { name: 'Test Player', team: 'LAL', last10_pts: 22.4, last10_reb: 6.1, last10_ast: 7.3,
     last10_stl: 1.1, last10_blk: 0.4, last10_tov: 2.9, last10_minutes: 33.8 };
   const player = await fetchPlayerPage({ name: 'Test Player', hint: row });
-  assert.deepEqual(pickStats(player.current_stats),
-    { ppg: 22.4, rpg: 6.1, apg: 7.3, spg: 1.1, bpg: 0.4, tov: 2.9, mpg: 33.8, fg_pct: 0, fg3_pct: 0, ft_pct: 0, games_played: 0 });
+  assert.equal(player.current_stats, null);
+  const html = renderContent({ status: 'ready', player });
+  assert.match(html, /Season stats are unavailable/);
+  assert.doesNotMatch(html, /22\.4|0 Games|stat-box-value/);
 });
 
-test('box-score names win over the other row formats, and missing stats stay 0', () => {
+test('box-score names win over the other row formats, and missing stats remain absent', () => {
   const { normalizePlayerRow } = loadFrontendModule('src/utils/playerDetails.js');
   const row = normalizePlayerRow({ name: 'Test Player', pts: 30, ppg: 25, stats: { ppg_last: 20 } });
   assert.equal(row.pts, 30);
@@ -244,10 +246,11 @@ test('a loaded player shows the large photo, identity, injury, tabs and Current 
   assert.doesNotMatch(html, /Loading full profile|stats-modal-backdrop|Close player details/);
 });
 
-test('router state renders an instant placeholder before any request', () => {
+test('router state shows identity without passing off a box score as season averages', () => {
   const html = renderAt({ pathname: '/players/2544', state: { player: { id: 2544, name: 'Test Player', team: 'LAL', pts: 24 } } });
   assert.match(html, /<h1[^>]*>Test Player<\/h1>/);
-  assert.match(html, /class="stat-box-value highlighted">24<\/div>/);
+  assert.doesNotMatch(html, /stat-box-value|0 Games/);
+  assert.match(html, /Loading Current Stats…/);
   assert.match(html, /1040x760\/2544\.png/);
   assert.match(html, /role="status"[^>]*>Loading full profile…/);
   assert.equal(globalThis.fetch.mock.calls.length, 0);
@@ -290,11 +293,12 @@ test('the tab in the query opens that tab, and an unknown one opens Current Stat
   const history = renderAt({ pathname: '/players/2544', search: '?tab=history', state });
   assert.match(history, /id="pp-tab-history"[^>]*aria-selected="true"/);
   assert.match(history, /id="pp-tab-current"[^>]*aria-selected="false"/);
-  assert.match(history, /class="stats-history-table"/);
+  assert.match(history, /Loading Career History…/);
+  assert.doesNotMatch(history, /class="stats-history-table"/);
   assert.doesNotMatch(history, /class="stats-grid-container"/);
   const bogus = renderAt({ pathname: '/players/2544', search: '?tab=bogus', state });
   assert.match(bogus, /id="pp-tab-current"[^>]*aria-selected="true"/);
-  assert.match(bogus, /class="stats-grid-container"/);
+  assert.match(bogus, /Loading Current Stats…/);
 });
 
 test('Career History lists newest season first and tags the season in progress', () => {
@@ -379,12 +383,12 @@ test('router state seeds the placeholder and the name for the fallback search', 
   const { element, effects, resultWrites } = pageBody({ state: { player: row } });
   assert.equal(element.props.status, 'loading');
   assert.equal(element.props.player.name, 'Test Player');
-  assert.equal(element.props.player.current_stats.ppg, 24);
+  assert.equal(element.props.player.current_stats, null);
   effects.forEach(effect => effect());
   await flush();
   assert.equal(fetchMock.mock.calls.length, 2);
   assert.equal(resultWrites.at(-1).status, 'ready');
-  assert.equal(resultWrites.at(-1).player.current_stats.ppg, 24);
+  assert.equal(resultWrites.at(-1).player.current_stats, null);
 });
 
 test('the by-name route searches by the decoded route name', async t => {

@@ -35,7 +35,7 @@ test("result regions animate content switches but not their first render", () =>
 test("a stat change ignores the previous stat's late recommendation response", () => {
   const chart = readSource("RecommendationChart.jsx");
   assert.match(chart, /let cancelled = false;/);
-  assert.match(chart, /return \(\) => \{ cancelled = true; \};\s*\}, \[stat\]\);/);
+  assert.match(chart, /return \(\) => \{ cancelled = true; \};\s*\}, \[stat, needsAuth\]\);/);
   assert.match(chart, /const data = await response\.json\(\);\s*if \(cancelled\) return;/);
   assert.match(chart, /if \(!cancelled\) setLoading\(false\);/);
 });
@@ -60,4 +60,37 @@ test("sign-in prompts share one lock icon", () => {
     assert.match(source, /<LockIcon \/>/, file);
     assert.doesNotMatch(source, /M8 10V7a4/, file);
   }
+});
+
+test("Home leaders never claim projections are empty before the request starts", () => {
+  const { default: Leaders } = loadFrontendModule("src/components/AIPredictions.jsx");
+  for (const lazy of [false, true]) {
+    const html = renderComponent(Leaders, { lazy });
+    assert.match(html, /Loading player projections/);
+    assert.doesNotMatch(html, /No projections for/);
+  }
+});
+
+test("a new list page hides old results before effects, but changing view keeps them", async t => {
+  const { client } = await import("./home-client-helpers.mjs");
+  const { act, createElement } = await import("react");
+  const { default: useListQuery } = loadFrontendModule("src/hooks/useListQuery.js");
+  const ui = client(t);
+  const renders = [];
+  let update, finish;
+  function List() {
+    const [query, updateQuery, state] = useListQuery({ page: 1, view: "cards" }, { view: ["cards", "table"] });
+    update = updateQuery;
+    finish = () => state.setLoading(false);
+    renders.push([query.page, query.view, state.pending]);
+    return null;
+  }
+  await ui.render(createElement(List));
+  await act(async () => finish());
+  await act(async () => update({ view: "table" }));
+  assert.deepEqual(renders.at(-1), [1, "table", false]);
+  await act(async () => update({ page: 2 }));
+  assert.deepEqual(renders.find(([page]) => page === 2), [2, "table", true]);
+  await act(async () => finish());
+  assert.deepEqual(renders.at(-1), [2, "table", false]);
 });

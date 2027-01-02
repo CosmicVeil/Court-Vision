@@ -13,51 +13,6 @@ import { enterDelay } from '../utils/scrollReveal';
 import { formatSoFarLine } from '../utils/seasonSoFar';
 import './Recommendations.css';
 
-const FALLBACK_PLAYERS = {
-  PPG: {
-    PLAYER_NAME: "Bez Mbeng",
-    TEAM: "UTA",
-    POSITION: "SG",
-    PPG_LAST: 8.1,
-    PREDICTED_PPG: 10.6,
-    PPG_IMPROVEMENT: 31.0,
-    APG_LAST: 4.1,
-    PREDICTED_APG: 4.3,
-    APG_IMPROVEMENT: 5.3,
-    RPG_LAST: 3.8,
-    PREDICTED_RPG: 4.9,
-    RPG_IMPROVEMENT: 30.1
-  },
-  APG: {
-    PLAYER_NAME: "Stephen Curry",
-    TEAM: "GSW",
-    POSITION: "PG",
-    PPG_LAST: 26.6,
-    PREDICTED_PPG: 28.9,
-    PPG_IMPROVEMENT: 8.7,
-    APG_LAST: 4.7,
-    PREDICTED_APG: 5.6,
-    APG_IMPROVEMENT: 18.2,
-    RPG_LAST: 3.6,
-    PREDICTED_RPG: 4.6,
-    RPG_IMPROVEMENT: 28.6
-  },
-  RPG: {
-    PLAYER_NAME: "Kadary Richmond",
-    TEAM: "WAS",
-    POSITION: "SG",
-    PPG_LAST: 8.3,
-    PREDICTED_PPG: 10.1,
-    PPG_IMPROVEMENT: 22.2,
-    APG_LAST: 2.7,
-    PREDICTED_APG: 3.2,
-    APG_IMPROVEMENT: 16.8,
-    RPG_LAST: 3.3,
-    PREDICTED_RPG: 5.3,
-    RPG_IMPROVEMENT: 59.8
-  }
-};
-
 // Spotlight categories: the API stat key, its display name and the card's role tag.
 const SPOTLIGHTS = [
   { stat: 'PPG', name: 'PPG', role: 'Scoring Outbreak' },
@@ -68,18 +23,19 @@ const SPOTLIGHTS = [
 
 const Recommendations = () => {
   const [topPerformers, setTopPerformers] = useState({});
-  const [spotlightLoading, setSpotlightLoading] = useState(true);
+  const [spotlightLoading, setSpotlightLoading] = useState(() => Boolean(getAuthToken()));
   // Recommendations need a free account; set when the API answers 401 (signed out or expired).
-  const [needsAuth, setNeedsAuth] = useState(false);
+  const [needsAuth, setNeedsAuth] = useState(() => !getAuthToken());
 
   useEffect(() => {
+    if (needsAuth) return;
     const controller = new AbortController();
     const fetchSpotlights = async () => {
       const token = getAuthToken();
       try {
         setSpotlightLoading(true);
         const stats = ['PPG', 'APG', 'RPG', 'PRA', 'FANTASY'];
-        const results = await Promise.all(
+        const results = await Promise.allSettled(
           stats.map(async (s) => {
             const res = await fetch(buildApiUrl(`recommendations/${s}`), { signal: controller.signal });
             if (res.status === 401) {
@@ -95,13 +51,14 @@ const Recommendations = () => {
           })
         );
         if (controller.signal.aborted) return;
-        if (results.some(r => r.unauthorized)) {
+        const received = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+        if (received.some(r => r.unauthorized)) {
           expireSession(token);
           setNeedsAuth(true);
           return;
         }
         const mapping = {};
-        results.forEach(r => {
+        received.forEach(r => {
           mapping[r.stat] = r.player;
         });
         setTopPerformers(mapping);
@@ -113,7 +70,7 @@ const Recommendations = () => {
     };
     fetchSpotlights();
     return () => controller.abort();
-  }, []);
+  }, [needsAuth]);
 
   const insights = [
     {
@@ -208,9 +165,11 @@ const Recommendations = () => {
               </div>
             ) : (
               <div className="spotlight-grid">
+                {!SPOTLIGHTS.some(({ stat }) => topPerformers[stat]) && (
+                  <p role="status">Spotlight recommendations are unavailable right now.</p>
+                )}
                 {SPOTLIGHTS.map(({ stat: s, name, role }, index) => {
-                  // Fantasy points have no built-in fallback player, so that card waits for real data.
-                  const player = topPerformers[s] || FALLBACK_PLAYERS[s];
+                  const player = topPerformers[s];
                   if (!player) return null;
                   const improvement = player[`${s}_IMPROVEMENT`] || 0;
                   const fantasy = getFantasyComparison(player);
@@ -224,7 +183,6 @@ const Recommendations = () => {
                         <span className="spotlight-role-tag">{role}</span>
                       </div>
                       <div className="rec-who">
-                        {/* The built-in fallback players have no ID, so they get no photo slot. */}
                         {player.PLAYER_ID !== undefined && (
                           <PlayerHeadshot playerId={player.PLAYER_ID} name={player.PLAYER_NAME} className="rec-photo" />
                         )}

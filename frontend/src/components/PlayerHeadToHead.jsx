@@ -59,8 +59,8 @@ export default function PlayerHeadToHead({ playerId, opponent }) {
         if (!response.ok) throw new Error('Head-to-head unavailable');
         return response.json();
       })
-      .then(data => setResult({ key, status: 'ready', data }))
-      .catch(error => { if (error.name !== 'AbortError') setResult({ key, status: 'error', data: null }); });
+      .then(data => !controller.signal.aborted && setResult({ key, status: 'ready', data }))
+      .catch(error => { if (!controller.signal.aborted && error.name !== 'AbortError') setResult({ key, status: 'error', data: null }); });
     return () => controller.abort();
   }, [key, playerId, opponent]);
 

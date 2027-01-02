@@ -182,7 +182,8 @@ const Standings = () => {
 
   // Available seasons come from the backend (bounded by the app's stats coverage).
   const seasonOptions = data?.seasons || [];
-  const activeSeason = data?.season ?? season;
+  const activeSeason = season ?? data?.season;
+  const ready = data && !loading && !error;
 
   // Clicking a column toggles direction; a new column starts descending for numbers
   // (best first) and ascending for text/records.
@@ -200,25 +201,13 @@ const Standings = () => {
       accent="Standings"
       lead="All 30 teams ranked by conference, with playoff and play-in seeding"
       stats={[
-        { key: 'teams', label: 'Teams', value: data ? '30' : '–' },
-        { key: 'season', label: 'Season', value: data?.season_label || (activeSeason ? seasonLabel(activeSeason) : '–') },
-        { key: 'east', label: 'East', value: data ? String(data.east?.length || 0) : '–' },
-        { key: 'west', label: 'West', value: data ? String(data.west?.length || 0) : '–' },
+        { key: 'teams', label: 'Teams', value: ready ? '30' : '–' },
+        { key: 'season', label: 'Season', value: (ready && data.season_label) || (activeSeason ? seasonLabel(activeSeason) : '–') },
+        { key: 'east', label: 'East', value: ready ? String(data.east?.length || 0) : '–' },
+        { key: 'west', label: 'West', value: ready ? String(data.west?.length || 0) : '–' },
       ]}
     />
   );
-
-  if (loading && !data) {
-    return (
-      <div className="standings-container">
-        {hero}
-        <div className="standings-grid" role="status" aria-label="Loading standings…">
-          <ContentSkeleton variant="table" count={15} label={null} />
-          <ContentSkeleton variant="table" count={15} label={null} />
-        </div>
-      </div>
-    );
-  }
 
   if (error && !data) {
     const serverUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5001' : 'https://court-vision-zxuj.onrender.com');
@@ -238,39 +227,54 @@ const Standings = () => {
     <div className="standings-container">
       {hero}
 
-      <div className="standings-controls">
-        <label className="standings-season" htmlFor="standings-season-select">
-          <span className="standings-season-label">Season</span>
-          <select
-            id="standings-season-select"
-            value={activeSeason ?? ''}
-            onChange={(e) => setSeason(Number(e.target.value))}
-            disabled={!seasonOptions.length}
-          >
-            {seasonOptions.map((year) => (
-              <option key={year} value={year}>{seasonLabel(year)}</option>
-            ))}
-          </select>
-        </label>
-        <span className="standings-status" role="status">
-          {loading ? 'Updating…' : `Source: ${data.source === 'nba_api' ? 'NBA Stats' : 'ESPN'}`}
-        </span>
-      </div>
+      {data && (
+        <div className="standings-controls">
+          <label className="standings-season" htmlFor="standings-season-select">
+            <span className="standings-season-label">Season</span>
+            <select
+              id="standings-season-select"
+              value={activeSeason ?? ''}
+              onChange={(e) => {
+                setSeason(Number(e.target.value));
+                setLoading(true);
+                setError(null);
+              }}
+              disabled={!seasonOptions.length}
+            >
+              {seasonOptions.map((year) => (
+                <option key={year} value={year}>{seasonLabel(year)}</option>
+              ))}
+            </select>
+          </label>
+          <span className="standings-status" role="status">
+            {loading ? 'Updating…' : error ? '' : `Source: ${data.source === 'nba_api' ? 'NBA Stats' : 'ESPN'}`}
+          </span>
+        </div>
+      )}
 
-      <div className="standings-grid" aria-busy={loading}>
-        <ConferenceTable
-          title="Eastern Conference"
-          teams={data.east || []}
-          sort={eastSort}
-          onSort={makeSortHandler(setEastSort)}
-        />
-        <ConferenceTable
-          title="Western Conference"
-          teams={data.west || []}
-          sort={westSort}
-          onSort={makeSortHandler(setWestSort)}
-        />
-      </div>
+      {error ? (
+        <div className="standings-error" role="alert">{error}</div>
+      ) : loading ? (
+        <div className="standings-grid" role="status" aria-label="Loading standings…">
+          <ContentSkeleton variant="table" count={15} label={null} />
+          <ContentSkeleton variant="table" count={15} label={null} />
+        </div>
+      ) : (
+        <div className="standings-grid" aria-busy={loading}>
+          <ConferenceTable
+            title="Eastern Conference"
+            teams={data.east || []}
+            sort={eastSort}
+            onSort={makeSortHandler(setEastSort)}
+          />
+          <ConferenceTable
+            title="Western Conference"
+            teams={data.west || []}
+            sort={westSort}
+            onSort={makeSortHandler(setWestSort)}
+          />
+        </div>
+      )}
     </div>
   );
 };

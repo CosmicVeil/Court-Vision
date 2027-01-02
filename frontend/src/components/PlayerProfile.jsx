@@ -15,17 +15,20 @@ import { getTeamColor } from '../utils/team';
 export default function PlayerProfile({ player, loading = false, tab, onTabChange, returnTo }) {
   const stats = player.current_stats || player.stats || {};
   const current = {
-    ppg: stats.ppg ?? stats.ppg_last ?? 0,
-    apg: stats.apg ?? stats.apg_last ?? 0,
-    rpg: stats.rpg ?? stats.rpg_last ?? 0,
-    spg: stats.spg ?? stats.spg_last ?? 0,
-    bpg: stats.bpg ?? stats.bpg_last ?? 0,
-    fgPct: stats.fg_pct ?? stats.fg_pct_last ?? 0,
-    fg3Pct: stats.fg3_pct ?? stats.fg3_pct_last ?? 0,
-    ftPct: stats.ft_pct ?? stats.ft_pct_last ?? 0,
-    games: stats.games_played ?? 0,
-    minutes: stats.minutes ?? stats.mpg ?? 0,
+    ppg: stats.ppg ?? stats.ppg_last,
+    apg: stats.apg ?? stats.apg_last,
+    rpg: stats.rpg ?? stats.rpg_last,
+    spg: stats.spg ?? stats.spg_last,
+    bpg: stats.bpg ?? stats.bpg_last,
+    fgPct: stats.fg_pct ?? stats.fg_pct_last,
+    fg3Pct: stats.fg3_pct ?? stats.fg3_pct_last,
+    ftPct: stats.ft_pct ?? stats.ft_pct_last,
+    games: stats.games_played,
+    minutes: stats.minutes ?? stats.mpg,
   };
+
+  // A box score or last-ten line isn't a season average. Only preview season rows.
+  const waitingForProfile = loading && tab !== 'games' && (tab !== 'current' || !current.games);
 
   return (
     <>
@@ -39,7 +42,7 @@ export default function PlayerProfile({ player, loading = false, tab, onTabChang
             <InjuryBadge injury={player.injury} />
           </div>
           <p className="pp-meta">
-            <span><strong>Position:</strong> {player.position}</span><span aria-hidden="true">•</span><span><strong>Age:</strong> {player.age ?? '–'}</span>
+            <span><strong>Position:</strong> {player.position}</span><span aria-hidden="true">•</span><span><strong>Age:</strong> {player.age || '–'}</span>
           </p>
           {player.injury?.status && (
             <div className="injury-summary">
@@ -55,12 +58,15 @@ export default function PlayerProfile({ player, loading = false, tab, onTabChang
       <PillNav className="pp-tabs" tabClassName="pp-tab" label="Player sections" idPrefix="pp" panelId="pp-panel"
         value={tab} onChange={onTabChange} items={PLAYER_TABS} />
       <section className="pp-panel" id="pp-panel" role="tabpanel" aria-labelledby={`pp-tab-${tab}`}>
-        {tab === 'current' && (
+        {waitingForProfile && <div className="no-data">Loading {PLAYER_TABS.find(item => item.id === tab)?.label}…</div>}
+        {!waitingForProfile && tab === 'current' && (Object.keys(stats).length === 0 ? (
+          <div className="no-data">Season stats are unavailable for this player.</div>
+        ) : (
           <div>
             <div className="stats-grid-container">
               {['ppg', 'apg', 'rpg', 'spg', 'bpg'].map(key => (
                 <div className="stat-box-card" key={key}>
-                  <div className={`stat-box-value ${key === 'ppg' ? 'highlighted' : ''}`}>{current[key]}</div>
+                  <div className={`stat-box-value ${key === 'ppg' ? 'highlighted' : ''}`}>{current[key] ?? '–'}</div>
                   <div className="stat-box-label">{key.toUpperCase()}</div>
                 </div>
               ))}
@@ -73,24 +79,24 @@ export default function PlayerProfile({ player, loading = false, tab, onTabChang
                 ['Free Throw (FT%)', current.ftPct],
               ].map(([label, value]) => (
                 <div className="percentage-stat-row" key={label}>
-                  <div className="percentage-stat-header"><span className="percentage-stat-name">{label}</span><span className="percentage-stat-value">{value}%</span></div>
-                  <div className="percentage-stat-track"><div className="percentage-stat-bar" style={{ width: `${Math.min(Math.max(value, 0), 100)}%` }} /></div>
+                  <div className="percentage-stat-header"><span className="percentage-stat-name">{label}</span><span className="percentage-stat-value">{value == null ? '–' : `${value}%`}</span></div>
+                  <div className="percentage-stat-track"><div className="percentage-stat-bar" style={{ width: `${Math.min(Math.max(value ?? 0, 0), 100)}%` }} /></div>
                 </div>
               ))}
               <div className="percentage-stat-row" style={{ marginTop: '1.5rem' }}>
                 <div className="percentage-stat-header" style={{ marginBottom: 0 }}>
                   <span className="percentage-stat-name">Games Played / Playing Time</span>
-                  <span className="percentage-stat-value">{current.games} Games | {current.minutes} MPG</span>
+                  <span className="percentage-stat-value">{current.games ?? '–'} Games | {current.minutes ?? '–'} MPG</span>
                 </div>
               </div>
             </div>
           </div>
-        )}
+        ))}
         {/* The log picks its first season from history once, so it waits for the full profile's. */}
         {tab === 'games' && (loading
           ? <div className="no-data" role="status">Loading game log…</div>
           : <PlayerGameLog playerId={player.id} history={player.history} />)}
-        {tab === 'predictions' && (player.ml_stats ? (
+        {!waitingForProfile && tab === 'predictions' && (player.ml_stats ? (
           <>
             <h3 className="secondary-stats-title">Predicted · change vs this season</h3>
             <PlayerPredictionGrid currentStats={player.ml_stats.so_far_stats} predictionStats={player.ml_stats.predicted_stats} />
@@ -105,8 +111,8 @@ export default function PlayerProfile({ player, loading = false, tab, onTabChang
             </p>
           </div>
         ) : <div className="no-data">AI Prediction model is currently loading or unavailable for this player.</div>)}
-        {tab === 'next-game' && <PlayerNextGame player={player} returnTo={returnTo} />}
-        {tab === 'history' && (
+        {!loading && tab === 'next-game' && <PlayerNextGame player={player} returnTo={returnTo} />}
+        {!waitingForProfile && tab === 'history' && (
           <div className="stats-history-table-container">
             <div className="stats-history-scroll-box">
               <table className="stats-history-table">
