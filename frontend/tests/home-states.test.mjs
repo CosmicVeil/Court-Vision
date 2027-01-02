@@ -36,6 +36,10 @@ test('signed-out visitors get the intro, signed-in ones the compact top, with on
   const out = render('/');
   assert.match(out, /cv-hero-wrapper/);
   assert.doesNotMatch(out, /hm-top/);
+  const heroActions = out.match(/<div class="hero-cta"[^>]*>(.*?)<\/div>/s)?.[1] ?? '';
+  assert.match(heroActions, /href="\/stats"[^>]*>EXPLORE STATS/);
+  assert.match(heroActions, /href="\/recommendations"[^>]*>GET RECOMMENDATIONS/);
+  assert.doesNotMatch(out, /href="#home-games"/);
   assert.match(out, /CREATE FREE ACCOUNT/);
 
   const signedIn = render('/', SIGNED_IN);
@@ -113,4 +117,15 @@ test('every route has exactly one <main>, reachable from the skip link', () => {
 
 test('signing in or up navigates without reloading the whole page', () => {
   for (const file of ['Login.jsx', 'SignUp.jsx']) assert.doesNotMatch(readSource(file), /location\.reload/, file);
+});
+
+test('account-only recommendations start on the sign-in prompt for guests and load for members', () => {
+  for (const path of ['/recommendations', '/recommendations/games', '/recommendations/PPG']) {
+    const guest = render(path);
+    assert.match(guest, /Sign in to see/);
+    assert.doesNotMatch(guest, /Loading recommendations/);
+    const member = render(path, SIGNED_IN);
+    assert.match(member, /Loading recommendations/);
+    assert.doesNotMatch(member, /Sign in to see/);
+  }
 });

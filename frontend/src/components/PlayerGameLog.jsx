@@ -40,9 +40,9 @@ export default function PlayerGameLog({ playerId, history }) {
         if (!response.ok) throw new Error('Game log unavailable');
         return response.json();
       })
-      .then(data => setResult({ playerId, season: selectedSeason, status: 'ready', data }))
+      .then(data => !controller.signal.aborted && setResult({ playerId, season: selectedSeason, status: 'ready', data }))
       .catch(error => {
-        if (error.name !== 'AbortError') setResult({ playerId, season: selectedSeason, status: 'error', data: null });
+        if (!controller.signal.aborted && error.name !== 'AbortError') setResult({ playerId, season: selectedSeason, status: 'error', data: null });
       });
     return () => controller.abort();
   }, [playerId, selectedSeason]);
@@ -58,7 +58,7 @@ export default function PlayerGameLog({ playerId, history }) {
   const isError = result.status === 'error';
   const games = result.data?.games || [];
   const averages = result.data?.averages || {};
-  const seasonDisplay = result.data?.season || selectedSeason;
+  const seasonDisplay = isLoading ? selectedSeason : result.data?.season || selectedSeason;
   const seasonTeams = isLoading ? '' : formatSeasonTeams(result.data?.teams);
   const absenceMessage = isLoading ? '' : formatAbsence(result.data?.absence, selectedSeason, result.data?.teams);
   // The API scored fpts with the user's Profile preset (sent as a header), so the tooltip names it.

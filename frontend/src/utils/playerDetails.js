@@ -2,21 +2,24 @@ import { buildApiUrl } from '../config/api';
 import { samePlayerName } from './playerNames';
 
 export function buildPlayerFallback(player) {
+  const gameLine = player.last10_pts != null || (player.personId != null && player.ppg == null);
+  const seasonRow = player.games_played > 0 && !gameLine && !player.sourceYear && !player.last_season;
   return {
     // Box-score rows call the NBA.com ID personId; the popout needs it for the headshot.
     id: player.id ?? player.personId ?? null,
     name: player.name,
     team: player.team || 'UNK',
     position: player.position || 'UNK',
-    age: player.age ?? null,
-    current_stats: {
-      ppg: player.pts ?? 0, rpg: player.reb ?? 0, apg: player.ast ?? 0,
-      spg: player.stl ?? 0, bpg: player.blk ?? 0, tov: player.tov ?? 0,
-      mpg: player.min ?? 0,
+    age: player.sourceYear || player.last_season ? null : player.age ?? null,
+    // A single game or recent-form line cannot stand in for a season.
+    current_stats: seasonRow ? {
+      ppg: player.pts ?? null, rpg: player.reb ?? null, apg: player.ast ?? null,
+      spg: player.stl ?? null, bpg: player.blk ?? null, tov: player.tov ?? null,
+      mpg: player.min ?? null,
       // Season rows (the team roster) know these; box-score rows do not.
-      fg_pct: player.fg_pct ?? 0, fg3_pct: player.fg3_pct ?? 0, ft_pct: player.ft_pct ?? 0,
-      games_played: player.games_played ?? 0,
-    },
+      fg_pct: player.fg_pct ?? null, fg3_pct: player.fg3_pct ?? null, ft_pct: player.ft_pct ?? null,
+      games_played: player.games_played,
+    } : null,
     ml_stats: null,
     // Team roster rows carry the injury report entry; box-score rows do not.
     injury: player.injury ?? null,
@@ -59,23 +62,29 @@ export async function fetchPlayerDetails(player, signal) {
 // The player page's profile: by NBA id first, then by name (the route's name, or the row the
 // linking page handed over as `hint`). Resolves to null when nothing can be found; an abort rejects.
 export async function fetchPlayerPage({ playerId, name, hint }, signal) {
+  let failure;
   if (/^\d+$/.test(playerId ?? '')) {
     try {
       const response = await fetch(buildApiUrl(`players/${playerId}`), { signal });
       if (response.ok) return await response.json();
+      if (response.status !== 404) failure = new Error('Unable to load player');
     } catch (error) {
       if (error.name === 'AbortError') throw error;
+      failure = error;
     }
   }
   const searchName = name || hint?.name;
-  if (!searchName) return null;
+  if (!searchName) {
+    if (failure) throw failure;
+    return null;
+  }
   const row = { ...normalizePlayerRow(hint), name: searchName };
   try {
     const player = await fetchPlayerDetails(row, signal);
     // Without a row, an unmatched search only echoes the name back: that is "not found".
     return hint || player.id != null ? player : null;
   } catch (error) {
-    if (error.name === 'AbortError') throw error;
-    return hint ? buildPlayerFallback(row) : null;
+    if (error.name === 'AbortError' || !hint) throw error;
+    return buildPlayerFallback(row);
   }
 }

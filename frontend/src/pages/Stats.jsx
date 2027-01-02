@@ -1,7 +1,7 @@
 import ContentSkeleton from '../components/ContentSkeleton';
 import LockIcon from '../components/LockIcon';
 import FavouriteStar from '../components/FavouriteStar';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { loadFavorites, toggleFavorite } from '../utils/favoritesStore';
 import { getScoring, isAuthenticated } from '../utils/auth';
@@ -40,13 +40,11 @@ const SEASON_OPTIONS = ['2027', '2026', '2025', '2024', '2023', '2022', '2021', 
 const STATUS_OPTIONS = [{ value: 'former', label: 'Former Players' }];
 
 const Stats = () => {
-  const [query, updateQuery] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
+  const [query, updateQuery, { pending, loading, setLoading, searchDraft, setSearchDraft }] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
   const { q: searchTerm, team: selectedTeam, position: selectedPosition, season: selectedYear,
     status: selectedStatus, sort: sortBy, order: sortOrder, page: currentPage, view: viewMode } = query;
-  // The search box keeps its own draft so typing never waits on a router update.
-  const [searchDraft, setSearchDraft] = useState(searchTerm);
+
   const [players, setPlayers] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [teams, setTeams] = useState([]);
   const [positions, setPositions] = useState([]);
@@ -85,15 +83,7 @@ const Stats = () => {
     fetchPositions();
   }, []);
 
-  // Each change aborts the previous request, so a slow older response can never overwrite a
-  // newer one (last request wins).
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchPlayers(controller.signal);
-    return () => controller.abort();
-  }, [currentPage, searchTerm, selectedTeam, selectedPosition, selectedYear, selectedStatus, sortBy, sortOrder]);
-
-  const fetchPlayers = async (signal) => {
+  const fetchPlayers = useCallback(async (signal) => {
     try {
       setLoading(true);
       setError(null);
@@ -115,16 +105,27 @@ const Stats = () => {
       
       const data = await response.json();
       if (signal.aborted) return;
-      setPlayers(data.players || []);
+      // Keep the source season with navigation hints. A historical line is not current.
+      const rows = data.players || [];
+      setPlayers(selectedYear ? rows.map(player => ({ ...player, sourceYear: selectedYear })) : rows);
       setTotalPages(data.pagination?.total_pages || 1);
       setTotalPlayers(data.pagination?.total || 0);
     } catch (err) {
       if (signal.aborted) return;
+      setPlayers([]);
       setError(err.message);
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [setLoading, currentPage, searchTerm, selectedTeam, selectedPosition, selectedYear, selectedStatus, sortBy, sortOrder]);
+
+  // Each change aborts the previous request, so a slow older response can never overwrite a
+  // newer one (last request wins).
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPlayers(controller.signal);
+    return () => controller.abort();
+  }, [fetchPlayers]);
 
   const fetchTeams = async () => {
     try {
@@ -198,7 +199,7 @@ const Stats = () => {
       title="Player"
       accent="Stats"
       stats={getStatsHeroStats({
-        ready: !error && (!loading || players.length > 0),
+        ready: !pending && !error && (!loading || players.length > 0),
         total: totalPlayers, year: selectedYear, former: selectedStatus === 'former', sort: sortBy, order: sortOrder, page: currentPage, totalPages,
       })}
     />
@@ -303,19 +304,19 @@ const Stats = () => {
         </div>
         {/* Announces reloads to screen readers too; the dimmed results alone are visual only. */}
         <span data-slot="results-status" role="status" data-numeric>
-          {loading ? 'Updating…' : `${totalPlayers} players`}
+          {loading ? 'Updating…' : error ? '' : `${totalPlayers} players`}
         </span>
       </div>
 
       {/* Players Display */}
-      {error ? (
+      {error && !loading ? (
         // Same hint as Predictions/Standings: a failed fetch here usually means the API is down.
         <div className="error" role="alert">
           Error: {error}
           <br />
           Make sure the Flask API server is running on {import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5001' : 'https://court-vision-zxuj.onrender.com')}
         </div>
-      ) : loading && players.length === 0 ? (
+      ) : pending || (loading && players.length === 0) ? (
         <ContentSkeleton variant={viewMode === 'table' ? 'table' : 'cards'} count={viewMode === 'table' ? 12 : 6} label="Loading NBA players…" />
       ) : viewMode === 'table' ? (
         <div className="table-container" data-results aria-busy={loading}>
@@ -368,7 +369,7 @@ const Stats = () => {
                 </tr>
               </thead>
               <tbody>
-                {sortedPlayers.map((player, index) => (
+                {!loading && sortedPlayers.map((player, index) => (
                   <tr key={player.id || index} className="stats-row-clickable" onClick={() => handlePlayerClick(player)}>
                     {/* A real link for crawlers, keyboards and new tabs; it stops the click so the row doesn't navigate too. */}
                     <td className="player-name-cell">
@@ -467,13 +468,13 @@ const Stats = () => {
         </div>
       )}
 
-      <Pagination
+      {!pending && !error && <Pagination
         page={currentPage}
         totalPages={totalPages}
         totalItems={totalPlayers}
         pageSize={STATS_PAGE_SIZE}
         onPageChange={goToPage}
-      />
+      />}
 
       {/* Custom GUI Authentication Warning Modal */}
       {showAuthModal && (

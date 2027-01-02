@@ -23,14 +23,16 @@ const STAT_TABS = GAME_PICK_STATS.map(key => ({ id: key, label: gameStat(key).un
 
 export default function GameRecommendations() {
   const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [needsAuth, setNeedsAuth] = useState(false);
+  const [loading, setLoading] = useState(() => Boolean(getAuthToken()));
+  const [needsAuth, setNeedsAuth] = useState(() => !getAuthToken());
   const [unavailable, setUnavailable] = useState(false);
   const [stat, setStat] = useState('pts');
   // '' = the nearest day, which the API picks; picks compare players within one night.
   const [day, setDay] = useState('');
 
   useEffect(() => {
+    if (needsAuth) return;
+    setUnavailable(false);
     const controller = new AbortController();
     const token = getAuthToken();
     const query = day ? `?${new URLSearchParams({ date: day })}` : '';
@@ -46,17 +48,18 @@ export default function GameRecommendations() {
           setUnavailable(true);
           return;
         }
-        if (response.ok) {
-          const body = await response.json();
-          if (!controller.signal.aborted) setData(body);
-        }
+        if (!response.ok) throw new Error('Failed to load picks');
+        const body = await response.json();
+        if (!controller.signal.aborted) setData(body);
       })
-      .catch(err => { if (!controller.signal.aborted) console.error('Error fetching game picks', err); })
+      .catch(() => { if (!controller.signal.aborted) setUnavailable(true); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [day]);
+  }, [day, needsAuth]);
 
   const unit = gameStat(stat).unit;
+  // The server can move a day that has rolled off the slate to the nearest remaining one.
+  const activeDay = (loading || unavailable) && day ? day : data?.date || data?.slate_date;
   const showPicks = !loading && Boolean(data) && !needsAuth && !unavailable;
 
   return (
@@ -71,17 +74,22 @@ export default function GameRecommendations() {
         </h1>
         <p className="recommendations-subtitle">
           {/* A no-break space holds the line's height until the date is known. */}
-          {data?.date || data?.slate_date ? formatSlateDate(data.date || data.slate_date) : '\u00a0'}
+          {activeDay ? formatSlateDate(activeDay) : '\u00a0'}
         </p>
       </header>
 
       <div className="recommendations-content">
-        {data && <StaleSlateNotice data={data} />}
+        {showPicks && <StaleSlateNotice data={data} />}
         {/* Signed-out visitors always get the sign-in card, so only show the tabs while loading if
             they will still be there afterwards; otherwise the layout jumps when the 401 arrives. */}
-        {showPicks && data.slate_dates?.length > 1 && (
+        {!needsAuth && data?.slate_dates?.length > 1 && (
           <PillNav className="pm-toggle gr-day-tabs" tabClassName="pm-tab" label="Game day" idPrefix="gr-day"
-            items={getDayTabs(data.slate_dates)} value={data.date || data.slate_dates[0]} onChange={setDay} />
+            items={getDayTabs(data.slate_dates)} value={activeDay || data.slate_dates[0]}
+            onChange={next => {
+              if (next === (activeDay || data.slate_dates[0])) return;
+              setLoading(true);
+              setDay(next);
+            }} />
         )}
         {((loading && isAuthenticated()) || showPicks) && (
           <PillNav className="pm-toggle gr-stat-tabs" tabClassName="pm-tab" label="Stat" idPrefix="gr"

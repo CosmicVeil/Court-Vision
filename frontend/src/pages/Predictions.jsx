@@ -1,7 +1,7 @@
 import ContentSkeleton from '../components/ContentSkeleton';
 import FavouriteStar from '../components/FavouriteStar';
 import LockIcon from '../components/LockIcon';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import FilterBar from '../components/FilterBar';
 import { ModuleNote } from '../components/HomeModule';
@@ -98,7 +98,7 @@ function PredictionsTable({ players, sortBy, sortOrder, loading, favoriteIds, on
             </tr>
           </thead>
           <tbody>
-            {players.map((player, idx) => {
+            {!loading && players.map((player, idx) => {
               const isFavorite = favoriteIds.has(player.id);
               return (
                 <tr key={player.id || idx} className="stats-row-clickable" onClick={() => onOpen(player)}>
@@ -145,13 +145,11 @@ function PredictionsTable({ players, sortBy, sortOrder, loading, favoriteIds, on
 }
 
 const Predictions = () => {
-  const [query, updateQuery] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
+  const [query, updateQuery, { pending, loading, setLoading, searchDraft, setSearchDraft }] = useListQuery(LIST_DEFAULTS, LIST_ALLOWED);
   const { q: searchTerm, team: selectedTeam, position: selectedPosition,
     sort: sortBy, order: sortOrder, page: currentPage, view: viewMode } = query;
-  // The search box keeps its own draft so typing never waits on a router update.
-  const [searchDraft, setSearchDraft] = useState(searchTerm);
+
   const [predictions, setPredictions] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [teams, setTeams] = useState([]);
   const [positions, setPositions] = useState([]);
@@ -194,18 +192,11 @@ const Predictions = () => {
     fetchPositions();
   }, []);
 
-  // Each change aborts the previous request, so a slow older response can never overwrite a
-  // newer one (last request wins).
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchPredictions(controller.signal);
-    return () => controller.abort();
-  }, [currentPage, searchTerm, selectedTeam, selectedPosition, sortBy, sortOrder]);
-
-  const fetchPredictions = async (signal) => {
+  const fetchPredictions = useCallback(async (signal) => {
     const token = getAuthToken();
     try {
       setLoading(true);
+      setError(null);
       const params = new URLSearchParams({
         page: currentPage.toString(),
         limit: String(PREDICTIONS_PAGE_SIZE),
@@ -233,11 +224,20 @@ const Predictions = () => {
       setTotalPlayers(data.pagination?.total || 0);
     } catch (err) {
       if (signal.aborted) return;
+      setPredictions([]);
       setError(err.message);
     } finally {
       if (!signal.aborted) setLoading(false);
     }
-  };
+  }, [setLoading, currentPage, searchTerm, selectedTeam, selectedPosition, sortBy, sortOrder]);
+
+  // Each change aborts the previous request, so a slow older response can never overwrite a
+  // newer one (last request wins).
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchPredictions(controller.signal);
+    return () => controller.abort();
+  }, [fetchPredictions]);
 
   const fetchTeams = async () => {
     try {
@@ -313,7 +313,7 @@ const Predictions = () => {
         accent="Predictions"
         lead="Our model uses past seasons' stats to predict each player's per-game averages for this season."
         stats={getPredictionsHeroStats({
-          ready: !error && (!loading || predictions.length > 0),
+          ready: !pending && !error && (!loading || predictions.length > 0),
           total: totalPlayers, sort: sortBy, order: sortOrder, page: currentPage, totalPages,
         })}
       />
@@ -375,11 +375,11 @@ const Predictions = () => {
         </div>
         {/* Announces reloads to screen readers too; the dimmed results alone are visual only. */}
         <span data-slot="results-status" role="status" data-numeric>
-          {loading ? 'Updating…' : `${totalPlayers} players`}
+          {loading ? 'Updating…' : error ? '' : `${totalPlayers} players`}
         </span>
       </div>
 
-      {loading && predictions.length === 0 ? (
+      {pending || (loading && predictions.length === 0) ? (
         <ContentSkeleton variant={viewMode === 'table' ? 'table' : 'cards'} count={viewMode === 'table' ? 12 : 6} label="Loading season projections…" />
       ) : error ? (
         (() => {

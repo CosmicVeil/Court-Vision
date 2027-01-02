@@ -84,6 +84,7 @@ export default function LiveGameDetail() {
     }
     try {
       const response = await fetch(buildApiUrl(buildGameDetailEndpoint(gameId)), { signal });
+      if (signal?.aborted) return;
       if (response.status === 404) {
         if (!background) {
           setNotFound(true);
@@ -94,6 +95,7 @@ export default function LiveGameDetail() {
       }
       if (!response.ok) throw new Error('Unable to load this game');
       const nextGame = await response.json();
+      if (signal?.aborted) return;
       // Compared by gameId, so navigating to another game never reports a change.
       setScoreChanges(getScoreChanges(previousGameRef.current ? [previousGameRef.current] : [], [nextGame])[nextGame.gameId] || {});
       previousGameRef.current = nextGame;
@@ -110,6 +112,9 @@ export default function LiveGameDetail() {
   }, [gameId]);
 
   const requestGame = useCallback((background = false) => {
+    // Do not let a slow refresh overwrite a newer score or interrupt the initial load.
+    if (background && gameStatusRef.current == null && gameRequestsRef.current.size) return;
+    gameRequestsRef.current.forEach(request => request.abort());
     const controller = new AbortController();
     gameRequestsRef.current.add(controller);
     return fetchGame(background, controller.signal).finally(() => {

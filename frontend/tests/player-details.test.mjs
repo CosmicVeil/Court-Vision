@@ -27,17 +27,14 @@ test('fallback keeps the NBA id, otherwise uses personId, otherwise null', () =>
   }
 });
 
-test('fallback adds the id without mutating the box-score row or losing its stats', () => {
+test('fallback keeps identity without converting individual game stats into season averages', () => {
   const player = Object.freeze({
     personId: 2544, name: 'Test Player', team: 'LAL', position: 'F', age: 25,
     pts: 24, reb: 7, ast: 8, stl: 2, blk: 1, tov: 3, min: 36,
   });
   assert.deepEqual(buildPlayerFallback(player), {
     id: 2544, name: 'Test Player', team: 'LAL', position: 'F', age: 25,
-    current_stats: {
-      ppg: 24, rpg: 7, apg: 8, spg: 2, bpg: 1, tov: 3, mpg: 36,
-      fg_pct: 0, fg3_pct: 0, ft_pct: 0, games_played: 0,
-    },
+    current_stats: null,
     ml_stats: null, injury: null, history: {},
   });
   assert.equal(Object.hasOwn(player, 'id'), false);
@@ -99,11 +96,27 @@ test('fallback passes through season shooting percentages and games played witho
   assert.deepEqual([stats.fg_pct, stats.fg3_pct, stats.ft_pct, stats.games_played], [45.7, 37.8, 81.3, 12]);
 });
 
-test('fallback defaults absent and null season stats to zero and preserves explicit zeros', () => {
-  const fields = ['fg_pct', 'fg3_pct', 'ft_pct', 'games_played'];
-  for (const value of [undefined, null, 0]) {
-    const player = { name: 'Inactive Player', ...Object.fromEntries(fields.map(key => [key, value])) };
-    const { current_stats: stats } = buildPlayerFallback(player);
-    assert.deepEqual(fields.map(key => stats[key]), [0, 0, 0, 0]);
+test('missing percentages and playing time stay unknown while measured zeros survive', () => {
+  const player = buildPlayerFallback({ name: 'Test Player', games_played: 3, pts: 0, fg_pct: 0, fg3_pct: null });
+  const stats = player.current_stats;
+  assert.deepEqual([stats.ppg, stats.fg_pct, stats.fg3_pct, stats.ft_pct, stats.mpg], [0, 0, null, null, null]);
+  const html = profile(player);
+  assert.match(html, /highlighted">0</);
+  assert.match(html, /percentage-stat-value">0%/);
+  assert.equal(html.match(/percentage-stat-value">–</g).length, 2);
+  assert.doesNotMatch(html, /0 MPG/);
+});
+
+test('historical and former player rows do not preview an old season as current', () => {
+  for (const source of [{ sourceYear: '2023' }, { last_season: 2022 }]) {
+    const player = buildPlayerFallback({ name: 'Test Player', games_played: 72, pts: 31, ...source });
+    assert.equal(player.current_stats, null);
+    assert.doesNotMatch(profile(player), /stat-box-value|72 Games/);
   }
+});
+
+test('a box score carrying a game count still cannot supply a season line', () => {
+  const player = buildPlayerFallback({ name: 'Test Player', personId: 7, pts: 44, games_played: 1 });
+  assert.doesNotMatch(profile(player), /stat-box-value|44 PPG|1 Games/);
+  assert.equal(player.current_stats, null);
 });

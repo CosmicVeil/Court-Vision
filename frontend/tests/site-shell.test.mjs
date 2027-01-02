@@ -60,7 +60,7 @@ test('all routes render inside the shared shell (a layout route)', () => {
   assert.match(app, /<Route element={<AppShell \/>}>[\s\S]*<Route path="\*" element={<NotFound \/>} \/>[\s\S]*<\/Route>/);
   const shell = readSource('AppShell.jsx');
   assert.match(shell, /<SiteHeader \/>/);
-  assert.match(shell, /<Outlet \/>/);
+  assert.match(shell, /<Outlet key=\{gated \? JSON\.stringify\(\[pathname, accountKey\]\) : pathname\} \/>/);
 });
 
 test('the site header marks the current page, re-reads auth per route and has a phone menu', () => {

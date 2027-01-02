@@ -36,7 +36,7 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
   const containerRef = useRef(null);
   const [shouldLoad, setShouldLoad] = useState(!lazy);
   const [predictions, setPredictions] = useState(EMPTY_PREDICTIONS);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState('scorers');
@@ -128,9 +128,8 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
   ];
 
   const activeTabData = tabs.find(tab => tab.id === activeTab);
-  const waitingToLoad = lazy && !shouldLoad;
   const shownCount = activeTabData?.data?.length ?? 0;
-  const contentKey = `${activeTab}:${waitingToLoad || loading ? 'loading' : error ? 'error' : shownCount}`;
+  const contentKey = `${activeTab}:${loading ? 'loading' : error ? 'error' : shownCount}`;
 
   useEffect(() => {
     onContentChange?.(contentKey);
@@ -144,7 +143,7 @@ const AIPredictions = ({ onPlayerClick, onContentChange, lazy = true }) => {
 
       <ResultRegion changeKey={contentKey} className="predictions-content" id="ai-panel" role="tabpanel"
         aria-labelledby={`ai-tab-${activeTab}`}>
-        {waitingToLoad || loading ? (
+        {loading ? (
           <ContentSkeleton count={SHOWN} label="Loading player projections…" />
         ) : error ? (
           <ModuleNote onRetry={() => setAttempt(count => count + 1)}>{error}</ModuleNote>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import "./Auth.css";
 import AuthMessage from "../components/AuthMessage";
@@ -8,6 +8,8 @@ import { isAuthenticated, login } from "../utils/auth";
 
 const Login = () => {
   const navigate = useNavigate();
+  const request = useRef(null);
+  useEffect(() => () => request.current?.abort(), []);
   const location = useLocation();
   // Return the user to the page they were trying to view before being prompted
   // to sign in. Falls back to home.
@@ -32,8 +34,11 @@ const Login = () => {
     e.preventDefault();
     setLoading(true);
 
-    const result = await login(formData.email, formData.password);
+    const controller = new AbortController();
+    request.current = controller;
+    const result = await login(formData.email, formData.password, controller.signal);
 
+    if (controller.signal.aborted) return;
     if (result.success) {
       navigate(redirectTo, { replace: true });
     } else {

@@ -16,21 +16,21 @@ const toPagePlayer = (row) => ({ ...row, name: row.PLAYER_NAME || row.name, team
 const RecommendationChart = () => {
     const { stat } = useParams();
     const [players, setPlayers] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(() => Boolean(getAuthToken()));
     const [error, setError] = useState(null);
     // Set when the endpoint rejects a signed-out / expired request (401).
-    const [needsAuth, setNeedsAuth] = useState(false);
+    const [needsAuth, setNeedsAuth] = useState(() => !getAuthToken());
 
     const API_BASE_URL = '/api';
 
     useEffect(() => {
+        if (needsAuth) return;
         // Switching stat (e.g. back/forward) starts a new fetch; ignore any answer for the old stat.
         let cancelled = false;
         const fetchRecommendations = async () => {
             const token = getAuthToken();
             try {
                 setLoading(true);
-                setNeedsAuth(false);
                 setError(null);
                 const response = await fetch(`${API_BASE_URL}/recommendations/${stat}`, {
                     headers: authHeaders(),
@@ -64,7 +64,7 @@ const RecommendationChart = () => {
 
         fetchRecommendations();
         return () => { cancelled = true; };
-    }, [stat]);
+    }, [stat, needsAuth]);
 
     if (needsAuth) {
         return (

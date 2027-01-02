@@ -147,10 +147,11 @@ const startSignIn = () => {
   return () => turn === signInTurn && isCurrentSession(sentToken);
 };
 
-export const login = async (email, password) => {
+export const login = async (email, password, signal) => {
   const isCurrent = startSignIn();
   try {
     const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      signal,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -174,13 +175,14 @@ export const login = async (email, password) => {
     }
 
     if (data.success && data.user && data.token) {
-      if (!isCurrent()) return { success: false, message: `Not logged in: ${SIGN_IN_CHANGED} Try again.` };
+      if (signal?.aborted || !isCurrent()) return { success: false, message: `Not logged in: ${SIGN_IN_CHANGED} Try again.` };
       if (!setAuth(data.token, data.user)) return { success: false, message: `Login worked, but ${STORAGE_BLOCKED}` };
       return { success: true, user: data.user, message: data.message || 'Login successful' };
     }
 
     return { success: false, message: data.message || 'Login failed' };
   } catch (error) {
+    if (signal?.aborted) return { success: false };
     console.error('Login error:', error);
     if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
       const serverUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5001' : 'https://court-vision-zxuj.onrender.com');
@@ -193,10 +195,11 @@ export const login = async (email, password) => {
   }
 };
 
-export const signup = async (firstName, lastName, email, password) => {
+export const signup = async (firstName, lastName, email, password, signal) => {
   const isCurrent = startSignIn();
   try {
     const response = await fetch(`${API_BASE_URL}/auth/signup`, {
+      signal,
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -225,7 +228,7 @@ export const signup = async (firstName, lastName, email, password) => {
     }
 
     if (data.success) {
-      if (!isCurrent()) return { success: false, message: `Your account was created, but ${SIGN_IN_CHANGED} Log in to use it.` };
+      if (signal?.aborted || !isCurrent()) return { success: false, message: `Your account was created, but ${SIGN_IN_CHANGED} Log in to use it.` };
       if (data.user && data.token && !setAuth(data.token, data.user)) {
         return { success: false, message: `Your account was created, but ${STORAGE_BLOCKED}` };
       }
@@ -234,6 +237,7 @@ export const signup = async (firstName, lastName, email, password) => {
 
     return { success: false, message: data.message || 'Signup failed' };
   } catch (error) {
+    if (signal?.aborted) return { success: false };
     console.error('Signup error:', error);
     if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
       const serverUrl = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:5001' : 'https://court-vision-zxuj.onrender.com');
